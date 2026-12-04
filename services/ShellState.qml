@@ -21,11 +21,11 @@ Singleton {
     }
 
     function forActive(): ScreenState {
-        const mon = Hypr.focusedMonitor;
+        const outputName = Compositor.focusedOutputName;
         for (const s of states.instances)
-            if (Hypr.monitorFor(s.modelData) === mon)
+            if (Compositor.outputForScreen(s.modelData)?.name === outputName)
                 return s;
-        return null;
+        return states.instances[0] ?? null;
     }
 
     function componentsFor(screen: ShellScreen): Components {
@@ -36,11 +36,11 @@ Singleton {
     }
 
     function componentsForActive(): Components {
-        const mon = Hypr.focusedMonitor;
+        const outputName = Compositor.focusedOutputName;
         for (const c of components.instances)
-            if (Hypr.monitorFor(c.modelData) === mon)
+            if (Compositor.outputForScreen(c.modelData)?.name === outputName)
                 return c;
-        return null;
+        return components.instances[0] ?? null;
     }
 
     Variants {

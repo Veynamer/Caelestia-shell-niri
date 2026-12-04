@@ -12,7 +12,7 @@ Item {
 
     required property PopoutState popouts
 
-    implicitWidth: Hypr.activeToplevel ? child.implicitWidth : -Tokens.padding.extraLargeIncreased
+    implicitWidth: Compositor.activeWindow ? child.implicitWidth : -Tokens.padding.extraLargeIncreased
     implicitHeight: child.implicitHeight
 
     Column {
@@ -34,7 +34,7 @@ Item {
                 asynchronous: true
                 Layout.alignment: Qt.AlignVCenter
                 implicitSize: details.implicitHeight
-                source: Icons.getAppIcon(Hypr.activeToplevel?.lastIpcObject.class ?? "", "image-missing")
+                source: Icons.getAppIcon(Compositor.appId(Compositor.activeWindow), "image-missing")
             }
 
             ColumnLayout {
@@ -45,14 +45,14 @@ Item {
 
                 StyledText {
                     Layout.fillWidth: true
-                    text: Hypr.activeToplevel?.title ?? ""
+                    text: Compositor.activeWindow?.title ?? ""
                     font: Tokens.font.body.medium
                     elide: Text.ElideRight
                 }
 
                 StyledText {
                     Layout.fillWidth: true
-                    text: Hypr.activeToplevel?.lastIpcObject.class ?? ""
+                    text: Compositor.appId(Compositor.activeWindow)
                     color: Colours.palette.m3onSurfaceVariant
                     elide: Text.ElideRight
                 }
@@ -82,18 +82,23 @@ Item {
             }
         }
 
-        ClippingWrapperRectangle {
-            color: "transparent"
-            radius: Tokens.rounding.medium
+        Loader {
+            active: Compositor.supportsWindowPreview
+            asynchronous: true
 
-            ScreencopyView {
-                id: preview
+            sourceComponent: ClippingWrapperRectangle {
+                color: "transparent"
+                radius: Tokens.rounding.medium
 
-                captureSource: Hypr.activeToplevel?.wayland ?? null
-                live: visible
+                ScreencopyView {
+                    id: preview
 
-                constraintSize.width: Tokens.sizes.bar.windowPreviewSize
-                constraintSize.height: Tokens.sizes.bar.windowPreviewSize
+                    captureSource: Compositor.windowPreviewSource()
+                    live: visible
+
+                    constraintSize.width: Tokens.sizes.bar.windowPreviewSize
+                    constraintSize.height: Tokens.sizes.bar.windowPreviewSize
+                }
             }
         }
     }

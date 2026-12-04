@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import Quickshell
-import Quickshell.Hyprland
 import Caelestia
 import Caelestia.Components
 import Caelestia.Config
@@ -16,30 +15,15 @@ ClipRect {
     required property ShellScreen screen
     required property bool fullscreen
 
-    readonly property HyprlandMonitor monitor: Hypr.monitorFor(screen)
-    readonly property bool onSpecial: !!Hypr.specialWorkspaceFor(monitor)
-    readonly property string activeWsAddress: monitor?.activeWorkspace?.address ?? ""
+    readonly property var output: Compositor.outputForScreen(screen)
+    readonly property bool onSpecial: !!Compositor.specialWorkspaceFor(screen)
+    readonly property var activeWorkspace: Compositor.activeWorkspaceFor(screen)
+    readonly property string activeWsAddress: activeWorkspace?.id ?? ""
     readonly property int activeWsIdx: activeWsAddress ? workspaceIndex(activeWsAddress) : -1
     readonly property int shown: Math.max(1, Config.bar.workspaces.shown)
 
-    readonly property var wsAddresses: {
-        if (Config.bar.workspaces.showUnoccupied)
-            return Array.from({
-                length: shown
-            }, (_, i) => String(i + 1));
-
-        const allMonitors = !Config.bar.workspaces.perMonitor;
-        const ignoredTags = GlobalConfig.bar.workspaces.ignoredTags;
-        const workspaces = Hypr.workspaces.values.filter(w => Number.isInteger(Number(w.address)) && (allMonitors || w.monitor === root.monitor) && (w.address === activeWsAddress || w.toplevels.values.some(t => !Hypr.isToplevelIgnored(t, ignoredTags))));
-        const currentIdx = workspaces.findIndex(w => w.address === activeWsAddress);
-        if (currentIdx < 0)
-            return [];
-
-        const end = CUtils.clamp(currentIdx + 1, Math.min(shown, workspaces.length), workspaces.length);
-        const start = Math.max(0, end - shown);
-
-        return workspaces.slice(start, end).map(w => w.address);
-    }
+    readonly property var wsObjects: Compositor.workspacesForScreen(screen, Config.bar.workspaces.showUnoccupied, Config.bar.workspaces.perMonitor, GlobalConfig.bar.workspaces.ignoredTags, shown)
+    readonly property var wsAddresses: wsObjects.map(workspace => workspace.id)
 
     readonly property var workspaces: {
         CUtils.dependency(workspaces.itemsDirty);
@@ -47,26 +31,10 @@ ClipRect {
     }
 
     // Only relevant for when showUnoccupied is true
-    readonly property int groupOffset: {
-        if (!Config.bar.workspaces.showUnoccupied)
-            return 0;
-        return Math.floor((Math.max(1, Number(activeWsAddress) || 0) - 1) / shown) * shown;
-    }
-
     property real blur: onSpecial ? 1 : 0
 
     function workspaceIndex(ws: string): int {
-        if (!Config.bar.workspaces.showUnoccupied)
-            return wsAddresses.indexOf(ws);
-
-        const number = Number(ws);
-        if (!Number.isInteger(number))
-            return -1;
-
-        let index = number - 1;
-        while (index < 0)
-            index += shown;
-        return index % shown;
+        return wsAddresses.indexOf(ws);
     }
 
     implicitWidth: Tokens.sizes.bar.innerWidth
@@ -121,13 +89,14 @@ ClipRect {
             removeDuration: Tokens.anim.durations.expressiveDefaultEffects
 
             model: ScriptModel {
-                values: root.wsAddresses
+                values: root.wsObjects
             }
 
             delegate: Workspace {
                 activeWsAddress: root.activeWsAddress
-                ws: String(Config.bar.workspaces.showUnoccupied ? root.groupOffset + index + 1 : modelData)
-                monitor: root.monitor
+                workspace: modelData
+                ws: String(modelData.id)
+                monitor: root.output
 
                 displayType: Config.bar.workspaces.displayType
                 showWindows: Config.bar.workspaces.showWindows
@@ -179,10 +148,10 @@ ClipRect {
                 const ws = (workspaces.itemAt(event.x, event.y) as Workspace)?.ws;
                 if (!ws)
                     return;
-                if (Hypr.focusedWorkspace?.address !== ws)
-                    Hypr.focusWorkspace(ws);
-                else
-                    Hypr.toggleSpecial("special");
+                if (Compositor.focusedWorkspace?.id !== ws)
+                    Compositor.focusWorkspaceById(ws);
+                else if (Compositor.supportsSpecialWorkspaces)
+                    Compositor.toggleSpecial("special");
             }
         }
 
@@ -203,7 +172,7 @@ ClipRect {
         anchors.fill: parent
 
         asynchronous: true
-        active: opacity > 0
+        active: Compositor.supportsSpecialWorkspaces && opacity > 0
         opacity: root.onSpecial ? 1 : 0
 
         sourceComponent: Item {
@@ -216,7 +185,7 @@ ClipRect {
             SpecialWorkspaces {
                 anchors.fill: parent
                 anchors.margins: Tokens.padding.extraSmall
-                monitor: root.monitor
+                screen: root.screen
 
                 scale: 0.5
                 Component.onCompleted: scale = Qt.binding(() => root.onSpecial ? 1 : 0.5)

@@ -1,6 +1,7 @@
 pragma Singleton
 
 import QtQuick
+import Quickshell
 import Caelestia.Services
 
 Singleton {
@@ -12,7 +13,7 @@ Singleton {
     readonly property var workspaces: NiriIpc.workspaces
     readonly property var outputs: NiriIpc.outputs
     readonly property var keyboardLayouts: NiriIpc.keyboardLayouts
-    readonly property int keyboardLayoutIndex: NiriIpc.keyboardLayoutIndex
+    readonly property int keyboardLayoutIndex: Number(NiriIpc.keyboardLayoutIndex ?? -1)
     readonly property string socketPath: NiriIpc.socketPath
     readonly property string lastError: NiriIpc.lastError
 

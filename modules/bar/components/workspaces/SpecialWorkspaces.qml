@@ -13,7 +13,9 @@ import qs.services
 Item {
     id: root
 
-    required property HyprlandMonitor monitor
+    required property var screen
+
+    readonly property HyprlandMonitor monitor: Hypr.monitorFor(screen)
 
     readonly property string activeSpecialAddress: Hypr.specialWorkspaceFor(monitor)?.address ?? ""
     readonly property var wsAddresses: {
@@ -164,6 +166,7 @@ Item {
         delegate: Workspace {
             activeWsAddress: root.activeSpecialAddress
             ws: modelData
+            workspace: Compositor.workspaceById(modelData)
             monitor: root.monitor
             offMonitorColour: Colours.palette.m3outline
             displayType: Config.bar.workspaces.specialDisplayType

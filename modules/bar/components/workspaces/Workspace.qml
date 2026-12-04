@@ -3,7 +3,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Hyprland
 import M3Shapes
 import Caelestia.Components
 import Caelestia.Config
@@ -16,9 +15,10 @@ Item {
 
     required property var modelData
     required property int index
+    required property var workspace
     required property string activeWsAddress
     required property string ws
-    required property HyprlandMonitor monitor
+    required property var monitor
 
     required property int displayType
     required property bool showWindows
@@ -27,7 +27,7 @@ Item {
     property string occupiedLabel
     property string label
 
-    readonly property list<HyprlandToplevel> toplevels: Hypr.toplevelsForWs(ws, GlobalConfig.bar.workspaces.ignoredTags)
+    readonly property list<var> toplevels: Compositor.workspaceWindows(ws, GlobalConfig.bar.workspaces.ignoredTags)
     readonly property bool isOccupied: toplevels.length > 0
     readonly property bool hasWindows: isOccupied && showWindows && Config.bar.workspaces.maxWindowIcons > 0
     readonly property bool focused: !!ws && activeWsAddress === ws
@@ -37,8 +37,8 @@ Item {
     readonly property bool onOtherMonitor: {
         if (Config.bar.workspaces.perMonitor)
             return false;
-        const mon = Hypr.workspaceByAddress(ws)?.monitor;
-        return !!(mon && mon !== monitor);
+        const output = Compositor.workspaceById(ws)?.output;
+        return !!(output && monitor?.name && output !== monitor.name);
     }
     readonly property color fgColour: {
         if (onOtherMonitor)
@@ -128,8 +128,8 @@ Item {
                 if (label)
                     return label;
 
-                const ws = Hypr.workspaceByAddress(root.ws);
-                const wsName = !ws || Number.isInteger(Number(root.ws)) ? root.ws : Hypr.trimWsName(ws.name)[0];
+                const ws = root.workspace ?? Compositor.workspaceById(root.ws);
+                const wsName = Compositor.displayWorkspaceName(ws, root.ws);
 
                 const capitalisation = Config.bar.workspaces.capitalisation;
                 if (capitalisation === BarWorkspaceCapitalisation.Upper)
@@ -228,7 +228,7 @@ Item {
 
                     grade: 0
                     horizontalAlignment: Text.AlignHCenter
-                    text: Icons.getAppCategoryIcon(modelData.lastIpcObject.class, "terminal")
+                    text: Icons.getAppCategoryIcon(modelData.appId ?? modelData.className, "terminal")
                     color: root.onOtherMonitor ? root.offMonitorColour : Colours.palette.m3onSurfaceVariant
 
                     opacity: LazyListView.adding || LazyListView.removing ? 0 : 1
@@ -251,20 +251,11 @@ Item {
         id: cacher
 
         property string name
-        readonly property string icon: Icons.matchIconRuleList(Hypr.trimWsName(name), root.iconRules)
-        readonly property HyprlandWorkspace wsObj: Hypr.workspaceByAddress(root.ws) ?? null
-
-        readonly property Connections conn: Connections {
-            function onNameChanged(): void {
-                cacher.updateName();
-            }
-
-            target: cacher.wsObj
-        }
+        readonly property string icon: Icons.matchIconRuleList(Compositor.workspaceName(name), root.iconRules)
+        readonly property var wsObj: root.workspace ?? Compositor.workspaceById(root.ws)
 
         function updateName(): void {
-            if (wsObj)
-                name = wsObj.name;
+            name = wsObj?.name ?? "";
         }
 
         onWsObjChanged: updateName()

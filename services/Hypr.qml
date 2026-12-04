@@ -11,19 +11,28 @@ import qs.components.misc
 Singleton {
     id: root
 
-    readonly property var toplevels: Hyprland.toplevels
-    readonly property var workspaces: Hyprland.workspaces
-    readonly property var monitors: Hyprland.monitors
+    readonly property bool hyprlandSession: !Quickshell.env("NIRI_SOCKET")
+    readonly property var toplevels: hyprlandSession ? Hyprland.toplevels : ({
+            values: []
+        })
+    readonly property var workspaces: hyprlandSession ? Hyprland.workspaces : ({
+            values: []
+        })
+    readonly property var monitors: hyprlandSession ? Hyprland.monitors : ({
+            values: []
+        })
 
-    readonly property HyprlandWorkspace focusedWorkspace: Hyprland.focusedWorkspace
-    readonly property HyprlandMonitor focusedMonitor: Hyprland.focusedMonitor
+    readonly property HyprlandWorkspace focusedWorkspace: hyprlandSession ? Hyprland.focusedWorkspace : null
+    readonly property HyprlandMonitor focusedMonitor: hyprlandSession ? Hyprland.focusedMonitor : null
     readonly property int activeWsNumber: Math.max(0, Number(focusedWorkspace?.address) || 0)
     readonly property HyprlandToplevel activeToplevel: {
+        if (!hyprlandSession)
+            return null;
         const t = Hyprland.activeToplevel;
         return isSpecialWorkspace(t?.workspace ?? null) || focusedWorkspace?.toplevels.values.length > 0 ? t : null;
     }
 
-    readonly property HyprKeyboard keyboard: extras.devices.keyboards.find(kb => kb.main) ?? null
+    readonly property HyprKeyboard keyboard: extras?.devices?.keyboards?.find(kb => kb.main) ?? null
     readonly property bool capsLock: keyboard?.capsLock ?? false
     readonly property bool numLock: keyboard?.numLock ?? false
     readonly property string defaultKbLayout: keyboard?.layout.split(",")[0] ?? "??"
@@ -31,9 +40,11 @@ Singleton {
     readonly property string kbLayout: kbMap.get(kbLayoutFull) ?? "??"
     readonly property var kbMap: new Map()
 
-    readonly property alias extras: extras
-    readonly property alias options: extras.options
-    readonly property alias devices: extras.devices
+    readonly property var extras: hyprlandSession ? extrasLoader.item : inactiveExtras
+    readonly property var options: extras?.options ?? ({})
+    readonly property var devices: extras?.devices ?? ({
+            keyboards: []
+        })
 
     readonly property HyprlandWorkspace focusedSpecialWorkspace: specialWorkspaceFor(focusedMonitor)
     property HyprlandWorkspace lastSpecialWorkspace
@@ -41,19 +52,20 @@ Singleton {
     signal configReloaded
 
     function dispatch(request: string): void {
-        Hyprland.dispatch(request);
+        if (hyprlandSession)
+            Hyprland.dispatch(request);
     }
 
     function workspaceByAddress(ws: string): HyprlandWorkspace {
-        return ws ? workspaces.values.find(w => w.address === ws) ?? null : null;
+        return hyprlandSession && ws ? workspaces.values.find(w => w.address === ws) ?? null : null;
     }
 
     function isSpecialWorkspace(ws: HyprlandWorkspace): bool {
-        return ws?.lastIpcObject.type === "special";
+        return hyprlandSession && ws?.lastIpcObject.type === "special";
     }
 
     function specialWorkspaceFor(mon: HyprlandMonitor): HyprlandWorkspace {
-        return workspaceByAddress(mon?.lastIpcObject.specialWorkspace?.address ?? "");
+        return hyprlandSession ? workspaceByAddress(mon?.lastIpcObject.specialWorkspace?.address ?? "") : null;
     }
 
     // Defensive escaping since Hyprland doesn't perform sanitization
@@ -70,6 +82,9 @@ Singleton {
     }
 
     function cycleSpecialWorkspace(direction: string): void {
+        if (!hyprlandSession)
+            return;
+
         const openSpecials = workspaces.values.filter(w => isSpecialWorkspace(w) && w.lastIpcObject.windows > 0);
 
         if (openSpecials.length === 0)
@@ -101,7 +116,7 @@ Singleton {
     }
 
     function monitorFor(screen: ShellScreen): HyprlandMonitor {
-        return Hyprland.monitorFor(screen);
+        return hyprlandSession ? Hyprland.monitorFor(screen) : null;
     }
 
     function trimWsName(name: string): string {
@@ -109,7 +124,7 @@ Singleton {
     }
 
     function toplevelsForWs(ws: string, ignoredTags = []): list<HyprlandToplevel> {
-        return ws ? toplevels.values.filter(t => t.workspace?.address === ws && !isToplevelIgnored(t, ignoredTags)) : [];
+        return hyprlandSession && ws ? toplevels.values.filter(t => t.workspace?.address === ws && !isToplevelIgnored(t, ignoredTags)) : [];
     }
 
     function isToplevelIgnored(toplevel: HyprlandToplevel, ignoredTags = []): bool {
@@ -121,6 +136,8 @@ Singleton {
     }
 
     function reloadDynamicConfs(): void {
+        if (!hyprlandSession)
+            return;
         extras.batchMessage(['eval hl.bind("Caps_Lock", hl.dsp.global("caelestia:refreshDevices"), { locked = true, non_consuming = true, ignore_mods = true, release = true })', 'eval hl.bind("Num_Lock", hl.dsp.global("caelestia:refreshDevices"), { locked = true, non_consuming = true, ignore_mods = true, release = true })', 'eval hl.bind("code:66", hl.dsp.global("caelestia:refreshDevices"), { locked = true, non_consuming = true, ignore_mods = true, release = true })']);
     }
 
@@ -154,7 +171,7 @@ Singleton {
             }
         }
 
-        target: Hyprland
+        target: root.hyprlandSession ? Hyprland : null
     }
 
     FileView {
@@ -206,16 +223,36 @@ Singleton {
         target: "hypr"
     }
 
-    // qmllint disable unresolved-type
-    CustomShortcut {
-        // qmllint enable unresolved-type
-        name: "refreshDevices"
-        description: "Reload devices"
-        onPressed: extras.refreshDevices()
-        onReleased: extras.refreshDevices()
+    Loader {
+        active: root.hyprlandSession
+
+        sourceComponent: CustomShortcut {
+            name: "refreshDevices"
+            description: "Reload devices"
+            onPressed: root.extras.refreshDevices()
+            onReleased: root.extras.refreshDevices()
+        }
     }
 
-    HyprExtras {
-        id: extras
+    Loader {
+        id: extrasLoader
+
+        active: root.hyprlandSession
+        sourceComponent: HyprExtras {}
+    }
+
+    QtObject {
+        id: inactiveExtras
+
+        readonly property var options: ({})
+        readonly property var devices: ({
+                keyboards: []
+            })
+
+        function message(_message: string): void {}
+        function batchMessage(_messages: list<string>): void {}
+        function applyOptions(_options: var): void {}
+        function refreshOptions(): void {}
+        function refreshDevices(): void {}
     }
 }
