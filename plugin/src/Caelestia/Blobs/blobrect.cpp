@@ -55,8 +55,8 @@ void BlobRect::updatePhysics() {
         return;
     }
 
-    const float dt = static_cast<float>(m_elapsed.restart()) / 1000.0f;
-    if (dt > 0.1f || dt < 0.001f) {
+    const float elapsed = static_cast<float>(m_elapsed.restart()) / 1000.0f;
+    if (elapsed < 0.001f) {
         m_prevScenePos = scenePos;
         // Still check atRest on skipped frames to avoid getting stuck
         if (m_physicsActive)
@@ -64,8 +64,13 @@ void BlobRect::updatePhysics() {
         return;
     }
 
-    const float velX = static_cast<float>(scenePos.x() - m_prevScenePos.x()) / dt;
-    const float velY = static_cast<float>(scenePos.y() - m_prevScenePos.y()) / dt;
+    // Keep advancing the spring on slow frames so it can settle and stop
+    // invalidating the group's cached layer. Skipping frames above 100 ms
+    // freezes an active deformation indefinitely when rendering stays slow.
+    // Bound the integration step, but measure movement over the real interval.
+    const float dt = std::min(elapsed, 0.1f);
+    const float velX = static_cast<float>(scenePos.x() - m_prevScenePos.x()) / elapsed;
+    const float velY = static_cast<float>(scenePos.y() - m_prevScenePos.y()) / elapsed;
     m_prevScenePos = scenePos;
 
     const float speed = std::sqrt(velX * velX + velY * velY);
