@@ -35,9 +35,11 @@ MouseArea {
     signal itemSelected(item: MenuItem)
 
     parent: {
-        const win = QsWindow.window;
+        // Follow the trigger's window: our own window is temporarily null
+        // while the popup is being reparented into the overlay.
+        const win = root.attachTo ? root.attachTo.QsWindow.window : null;
         const contentWin = win as ContentWindow; // If inside the drawer content window, put it inside the interaction wrapper so hover works
-        return contentWin ? contentWin.interactionWrapper : (win as QsWindow).contentItem;
+        return contentWin ? contentWin.interactionWrapper : (win as QsWindow)?.contentItem ?? null;
     }
     anchors.fill: parent
 
@@ -153,7 +155,10 @@ MouseArea {
                             disabled: !root.expanded
                             onClicked: {
                                 root.itemSelected(item.modelData);
-                                root.active = item.modelData;
+                                // A settings binding may already have selected
+                                // this item. Do not replace that live binding.
+                                if (root.active !== item.modelData)
+                                    root.active = item.modelData;
                                 item.modelData.clicked();
                                 root.expanded = false;
                             }

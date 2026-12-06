@@ -136,5 +136,38 @@ PageBase {
             checked: !Colours.light
             onToggled: Colours.setMode(checked ? "dark" : "light")
         }
+
+        SelectRow {
+            objectName: "shaderQualitySelector"
+            menuOnTop: true
+            first: true
+            last: true
+            label: Tr.tr("Shader quality")
+            subtext: Tr.tr("Effect resolution only; text stays sharp")
+            menuItems: [ultraQuality, balancedQuality, performanceQuality]
+            active: menuItems.find(item => item.value === GlobalConfig.appearance.shaderQuality) ?? ultraQuality
+            onSelected: item => GlobalConfig.appearance.shaderQuality = item.value
+
+            MenuItem {
+                id: ultraQuality
+                text: Tr.tr("Ultra sharp (100%)")
+                value: ShaderQuality.Ultra
+                icon: "high_quality"
+            }
+
+            MenuItem {
+                id: balancedQuality
+                text: Tr.tr("Balanced (75%)")
+                value: ShaderQuality.Balanced
+                icon: "balance"
+            }
+
+            MenuItem {
+                id: performanceQuality
+                text: Tr.tr("Performance (50%)")
+                value: ShaderQuality.Performance
+                icon: "speed"
+            }
+        }
     }
 }

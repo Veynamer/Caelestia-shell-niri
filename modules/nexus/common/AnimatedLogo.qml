@@ -49,6 +49,8 @@ Item {
         rotation: 0.0
 
         layer.enabled: root.blurAmount > 0
+        layer.textureSize: Rendering.textureSize(logo)
+        layer.smooth: Rendering.effectScale < 1
         layer.effect: MultiEffect {
             blurEnabled: true
             blur: root.blurAmount

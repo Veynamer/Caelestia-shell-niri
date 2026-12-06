@@ -149,9 +149,13 @@ StyledWindow {
     }
 
     Item {
+        id: panelBackground
+
         anchors.fill: parent
         opacity: root.surfaceColour.a
         layer.enabled: true
+        layer.textureSize: Rendering.textureSize(panelBackground)
+        layer.smooth: Rendering.effectScale < 1
         layer.effect: MultiEffect {
             shadowEnabled: true
             blurMax: 15
