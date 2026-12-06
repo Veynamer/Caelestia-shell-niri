@@ -1,6 +1,7 @@
 #include "imagecache.hpp"
 
 #include <qcryptographichash.h>
+#include <qcoreapplication.h>
 #include <qfile.h>
 #include <qfileinfo.h>
 #include <qstandardpaths.h>
@@ -43,11 +44,20 @@ ImageCache::ImageCache()
     , m_worker(new ImageCacheWorker(m_dir)) {
     m_worker->moveToThread(&m_thread);
     QObject::connect(&m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
+    // The static cache outlives QCoreApplication. Finish SQL work while Qt's
+    // database registry still exists, not during static destruction afterwards.
+    QObject::connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, &m_thread, [this] {
+        shutdown();
+    });
     m_thread.start(QThread::LowPriority);
     QMetaObject::invokeMethod(m_worker, &ImageCacheWorker::open, Qt::QueuedConnection);
 }
 
 ImageCache::~ImageCache() {
+    shutdown();
+}
+
+void ImageCache::shutdown() {
     m_thread.quit();
     m_thread.wait();
 }
@@ -75,7 +85,8 @@ QUrl ImageCache::lookup(const QString& key) const {
     if (!QFile::exists(path))
         return {};
 
-    QMetaObject::invokeMethod(
+    if (m_thread.isRunning())
+        QMetaObject::invokeMethod(
         m_worker,
         [worker = m_worker, key] {
             worker->touch(key);
@@ -85,7 +96,7 @@ QUrl ImageCache::lookup(const QString& key) const {
 }
 
 void ImageCache::store(const QString& key, const QString& path, const QSize& bucket, Qt::AspectRatioMode mode) {
-    if (key.isEmpty())
+    if (key.isEmpty() || !m_thread.isRunning())
         return;
 
     QMetaObject::invokeMethod(
@@ -97,7 +108,7 @@ void ImageCache::store(const QString& key, const QString& path, const QSize& buc
 }
 
 void ImageCache::store(const QString& key, const QImage& image, const QSize& bucket, Qt::AspectRatioMode mode) {
-    if (key.isEmpty())
+    if (key.isEmpty() || !m_thread.isRunning())
         return;
 
     QMetaObject::invokeMethod(

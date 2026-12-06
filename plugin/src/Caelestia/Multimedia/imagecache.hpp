@@ -27,6 +27,7 @@ public:
 private:
     explicit ImageCache();
     ~ImageCache();
+    void shutdown();
 
     QString m_dir;
     QThread m_thread;
