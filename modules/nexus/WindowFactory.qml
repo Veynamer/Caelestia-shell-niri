@@ -11,8 +11,25 @@ import qs.modules.nexus
 Singleton {
     id: root
 
+    property var pendingWindows: []
+
     function create(parent: Item, props: var): void {
-        nexusComp.createObject(parent ?? dummy, props);
+        const visible = props?.visible ?? true;
+        const incubator = nexusComp.incubateObject(parent ?? dummy, Object.assign({}, props, {
+            visible: false
+        }), Qt.Asynchronous);
+        if (!incubator)
+            return;
+
+        pendingWindows = [...pendingWindows, incubator];
+        const finish = status => {
+            if (status === Component.Ready)
+                incubator.object.visible = visible;
+            if (status === Component.Ready || status === Component.Error)
+                pendingWindows = pendingWindows.filter(pending => pending !== incubator);
+        };
+        incubator.onStatusChanged = finish;
+        finish(incubator.status);
     }
 
     QtObject {
@@ -25,11 +42,16 @@ Singleton {
         FloatingWindow {
             id: win
 
+            property bool wasVisible
+
+            visible: false
             color: Colours.tPalette.m3surface
             surfaceFormat.opaque: false
 
             onVisibleChanged: {
-                if (!visible)
+                if (visible)
+                    wasVisible = true;
+                else if (wasVisible)
                     destroy();
             }
 

@@ -20,8 +20,8 @@ Item {
     readonly property alias winfo: winfo
     readonly property alias nexus: nexus
 
-    readonly property real nonAnimWidth: children.find(c => c.shouldBeActive)?.implicitWidth ?? content.implicitWidth
-    readonly property real nonAnimHeight: children.find(c => c.shouldBeActive)?.implicitHeight ?? content.implicitHeight
+    readonly property real nonAnimWidth: children.find(c => c.shouldBeActive)?.targetWidth ?? content.implicitWidth
+    readonly property real nonAnimHeight: children.find(c => c.shouldBeActive)?.targetHeight ?? content.implicitHeight
     readonly property Item current: (content.item as Content)?.current ?? null
     readonly property bool isDetached: detachedMode.length > 0
 
@@ -132,6 +132,10 @@ Item {
 
         shouldBeActive: root.detachedMode === "any"
         anchors.centerIn: parent
+        asynchronousLoad: true
+        // Reserve the same geometry while incubation completes.
+        loadingHeight: Math.round(root.screen.height * Tokens.sizes.nexus.heightMult)
+        loadingWidth: Math.round(loadingHeight * Tokens.sizes.nexus.ratio)
 
         sourceComponent: ClipRect {
             radius: Tokens.rounding.extraLarge
@@ -170,18 +174,33 @@ Item {
         id: comp
 
         property bool shouldBeActive
+        property bool asynchronousLoad
+        property real loadingWidth
+        property real loadingHeight
+        readonly property real targetWidth: asynchronousLoad && status !== Loader.Ready ? loadingWidth : implicitWidth
+        readonly property real targetHeight: asynchronousLoad && status !== Loader.Ready ? loadingHeight : implicitHeight
 
         active: false
+        asynchronous: comp.asynchronousLoad
         opacity: 0
 
-        // Makes the loader load on the same frame shouldBeActive becomes true, which ensures size is set
+        // Ordinary popouts load on the activation frame. Nexus reserves its size
+        // above and fades in only after asynchronous construction is complete.
         states: State {
             name: "active"
             when: comp.shouldBeActive
 
             PropertyChanges {
-                comp.opacity: 1
+                comp.opacity: !comp.asynchronousLoad || comp.status === Loader.Ready ? 1 : 0
                 comp.active: true
+            }
+        }
+
+        Behavior on opacity {
+            enabled: comp.asynchronousLoad && comp.shouldBeActive
+
+            Anim {
+                type: Anim.DefaultEffects
             }
         }
 
