@@ -59,6 +59,15 @@ Item {
             shape.shape = Qt.binding(() => isOccupied ? MaterialShape.Square : MaterialShape.Circle);
     }
 
+    function windowIconAt(x: real, y: real): var {
+        const iconList = windows.item;
+        if (!iconList)
+            return null;
+
+        const point = iconList.mapFromItem(root, x, y);
+        return iconList.itemAt(point.x, point.y);
+    }
+
     anchors.horizontalCenter: parent?.horizontalCenter
     LazyListView.preferredHeight: LazyListView.removing ? 0 : layout.implicitHeight + (hasWindows ? Tokens.padding.extraSmall : 0)
     LazyListView.visibleHeight: LazyListView.preferredHeight
@@ -216,7 +225,9 @@ Item {
                     values: {
                         const windows = root.toplevels;
                         const maxIcons = root.Config.bar.workspaces.maxWindowIcons;
-                        return maxIcons > 0 ? windows.slice(0, maxIcons) : windows;
+                        const shown = maxIcons > 0 ? windows.slice(0, maxIcons) : windows;
+                        // Animate membership changes, not fresh objects in IPC snapshots.
+                        return shown.map(window => window.id);
                     }
                 }
 
@@ -225,10 +236,11 @@ Item {
 
                     required property var modelData
                     required property int index // Needed, LazyListView will fail to set it if it doesn't exist
+                    readonly property var window: root.toplevels.find(window => window.id === modelData)
 
                     grade: 0
                     horizontalAlignment: Text.AlignHCenter
-                    text: Icons.getAppCategoryIcon(modelData.appId ?? modelData.className, "terminal")
+                    text: Icons.getAppCategoryIcon(window?.appId ?? window?.className, "terminal")
                     color: root.onOtherMonitor ? root.offMonitorColour : Colours.palette.m3onSurfaceVariant
 
                     opacity: LazyListView.adding || LazyListView.removing ? 0 : 1

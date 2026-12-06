@@ -37,6 +37,20 @@ ClipRect {
         return wsAddresses.indexOf(ws);
     }
 
+    function activateWindowAt(x: real, y: real): bool {
+        const workspace = workspaces.itemAt(x, y) as Workspace;
+        if (!Compositor.usingNiri || !workspace)
+            return false;
+
+        const point = workspace.mapFromItem(workspaces, x, y);
+        const icon = workspace.windowIconAt(point.x, point.y) as MaterialIcon;
+        if (!icon?.window?.id)
+            return false;
+
+        Compositor.focusWindow(icon.window);
+        return true;
+    }
+
     implicitWidth: Tokens.sizes.bar.innerWidth
     implicitHeight: workspaces.layoutHeight + workspaces.anchors.margins * 2
 
@@ -89,13 +103,14 @@ ClipRect {
             removeDuration: Tokens.anim.durations.expressiveDefaultEffects
 
             model: ScriptModel {
-                values: root.wsObjects
+                // IPC snapshots replace objects even when the workspace is unchanged.
+                values: root.wsAddresses
             }
 
             delegate: Workspace {
                 activeWsAddress: root.activeWsAddress
-                workspace: modelData
-                ws: String(modelData.id)
+                workspace: root.wsObjects.find(workspace => workspace.id === ws) ?? null
+                ws: String(modelData)
                 monitor: root.output
 
                 displayType: Config.bar.workspaces.displayType
@@ -144,7 +159,11 @@ ClipRect {
 
         MouseArea {
             anchors.fill: workspaces
+            cursorShape: Qt.PointingHandCursor
             onClicked: event => {
+                if (root.activateWindowAt(event.x, event.y))
+                    return;
+
                 const ws = (workspaces.itemAt(event.x, event.y) as Workspace)?.ws;
                 if (!ws)
                     return;
