@@ -42,6 +42,7 @@ ImageCache* ImageCache::instance() {
 ImageCache::ImageCache()
     : m_dir(cacheDir())
     , m_worker(new ImageCacheWorker(m_dir)) {
+    m_thread.setObjectName(QStringLiteral("caelestia-cache"));
     m_worker->moveToThread(&m_thread);
     QObject::connect(&m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
     // The static cache outlives QCoreApplication. Finish SQL work while Qt's

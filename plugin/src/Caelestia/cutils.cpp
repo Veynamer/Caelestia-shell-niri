@@ -11,6 +11,7 @@
 #include <qtconcurrentrun.h>
 
 #include "util/metaenum.hpp"
+#include "util/background.hpp"
 
 namespace {
 
@@ -61,7 +62,8 @@ void CUtils::saveItem(
     QObject::connect(
         grabResult.data(), &QQuickItemGrabResult::ready, this,
         [grabResult, scaledRect, path, onSaved, onFailed, this] {
-            QtConcurrent::run([image = grabResult->image(), scaledRect, file = path.toLocalFile()] {
+            QtConcurrent::run(util::backgroundPool(), [image = grabResult->image(), scaledRect, file = path.toLocalFile()] {
+                util::lowerBackgroundPriority();
                 const auto img = scaledRect.isValid() ? image.copy(scaledRect) : image;
                 const auto parent = QFileInfo(file).absolutePath();
                 return QDir().mkpath(parent) && img.save(file);

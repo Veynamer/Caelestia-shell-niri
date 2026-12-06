@@ -14,6 +14,7 @@
 #include <utility>
 
 #include "ktxencoder.hpp"
+#include "util/background.hpp"
 
 namespace {
 
@@ -49,6 +50,7 @@ ImageCacheWorker::~ImageCacheWorker() {
 }
 
 void ImageCacheWorker::open() {
+    util::lowerBackgroundPriority();
     if (!QDir().mkpath(m_dir)) {
         qCWarning(lcCache).noquote() << "Failed to create cache dir" << m_dir;
         return;

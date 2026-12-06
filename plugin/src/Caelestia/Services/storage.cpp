@@ -7,6 +7,8 @@
 #include <qstorageinfo.h>
 #include <qtconcurrentrun.h>
 
+#include "util/background.hpp"
+
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 
@@ -277,7 +279,8 @@ void Storage::tick() {
     if (m_futureWatcher->isRunning())
         return;
 
-    m_futureWatcher->setFuture(QtConcurrent::run([] {
+    m_futureWatcher->setFuture(QtConcurrent::run(util::backgroundPool(), [] {
+        util::lowerBackgroundPriority();
         return foldToDisks(collectDevices());
     }));
 }

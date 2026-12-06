@@ -2,7 +2,6 @@
 
 #include <qimageiohandler.h>
 #include <qimagereader.h>
-#include <qtconcurrentmap.h>
 
 #include <rgbcx.h>
 
@@ -10,7 +9,6 @@
 #include <array>
 #include <cstring>
 #include <mutex>
-#include <numeric>
 
 namespace caelestia::shell::multimedia::ktx {
 
@@ -152,16 +150,15 @@ QByteArray encodeBc3(const QImage& source) {
     std::memcpy(out.data() + sizeof(header), &imageSize, sizeof(imageSize));
     auto* blocks = reinterpret_cast<quint8*>(out.data() + sizeof(header) + sizeof(imageSize));
 
-    QList<int> rows(blocksH);
-    std::iota(rows.begin(), rows.end(), 0);
-
-    QtConcurrent::blockingMap(rows, [&](int by) {
+    // The cache already runs on a low-priority worker. A global-pool map here
+    // promotes compression to normal-priority threads and consumes every core.
+    for (int by = 0; by < blocksH; ++by) {
         alignas(16) quint8 pixels[64];
         for (int bx = 0; bx < blocksW; ++bx) {
             gatherBlock(image, bx, by, pixels);
             rgbcx::encode_bc3(k_rgbcxLevel, blocks + (static_cast<qsizetype>(by) * blocksW + bx) * 16, pixels);
         }
-    });
+    }
 
     return out;
 }

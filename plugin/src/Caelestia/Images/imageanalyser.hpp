@@ -21,6 +21,7 @@ class ImageAnalyser : public QObject {
 
 public:
     explicit ImageAnalyser(QObject* parent = nullptr);
+    ~ImageAnalyser() override;
 
     [[nodiscard]] QString source() const;
     void setSource(const QString& source);
@@ -51,6 +52,9 @@ private:
     QString m_source;
     QPointer<QQuickItem> m_sourceItem;
     int m_rescaleSize;
+    quint64 m_generation = 0;
+    quint64 m_futureGeneration = 0;
+    bool m_updateQueued = false;
 
     QColor m_dominantColour;
     qreal m_luminance;

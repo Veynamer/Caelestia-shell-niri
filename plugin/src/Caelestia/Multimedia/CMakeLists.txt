@@ -13,4 +13,5 @@ qml_module(caelestia-multimedia
         Qt::Concurrent
         Qt::Sql
         rgbcx
+        caelestia-util
 )

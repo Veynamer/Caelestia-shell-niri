@@ -4,6 +4,8 @@
 #include <qmediaformat.h>
 #include <qtconcurrentrun.h>
 
+#include "util/background.hpp"
+
 #include <algorithm>
 #include <optional>
 #include <utility>
@@ -226,7 +228,8 @@ void FileSystemModel::watchDirIfRecursive(const QString& path) {
     if (m_recursive && m_watchChanges) {
         const auto currentDir = m_dir;
         const bool showHidden = m_showHidden;
-        auto future = QtConcurrent::run([showHidden, path] {
+        auto future = QtConcurrent::run(util::backgroundPool(), [showHidden, path] {
+            util::lowerBackgroundPriority();
             QDir::Filters filters = QDir::Dirs | QDir::NoDotAndDotDot;
             if (showHidden) {
                 filters |= QDir::Hidden;
@@ -301,7 +304,8 @@ void FileSystemModel::updateEntriesForDir(const QString& dir) {
             oldPaths << entry->path();
     }
 
-    auto future = QtConcurrent::run([=](QPromise<PathDiff>& promise) {
+    auto future = QtConcurrent::run(util::backgroundPool(), [=](QPromise<PathDiff>& promise) {
+        util::lowerBackgroundPriority();
         const auto flags = recursive ? QDirIterator::Subdirectories : QDirIterator::NoIteratorFlags;
         const auto newPaths = scanDir(dir, filtersFor(filter, nameFilters, showHidden), flags, promise);
         if (!newPaths)

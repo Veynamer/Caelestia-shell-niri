@@ -8,4 +8,5 @@ qml_module(caelestia-models
         Qt::Multimedia
         Qt::Concurrent
         Qt::Sql
+        caelestia-util
 )

@@ -6,4 +6,5 @@ qml_module(caelestia-images
         Qt::Gui
         Qt::Quick
         Qt::Concurrent
+        caelestia-util
 )

@@ -3,9 +3,12 @@
 #include <qfuturewatcher.h>
 #include <qimage.h>
 #include <qloggingcategory.h>
+#include <qmetaobject.h>
 #include <qquickitemgrabresult.h>
 #include <qquickwindow.h>
 #include <qtconcurrentrun.h>
+
+#include "util/background.hpp"
 
 namespace {
 
@@ -23,7 +26,8 @@ ImageAnalyser::ImageAnalyser(QObject* parent)
     , m_dominantColour(0, 0, 0)
     , m_luminance(0) {
     QObject::connect(m_futureWatcher, &QFutureWatcher<AnalyseResult>::finished, this, [this] {
-        if (!m_futureWatcher->future().isResultReadyAt(0)) {
+        if (m_futureGeneration != m_generation || m_futureWatcher->isCanceled()
+            || !m_futureWatcher->future().isResultReadyAt(0)) {
             return;
         }
 
@@ -37,6 +41,10 @@ ImageAnalyser::ImageAnalyser(QObject* parent)
             emit luminanceChanged();
         }
     });
+}
+
+ImageAnalyser::~ImageAnalyser() {
+    m_futureWatcher->cancel();
 }
 
 QString ImageAnalyser::source() const {
@@ -103,13 +111,29 @@ qreal ImageAnalyser::luminance() const {
 }
 
 void ImageAnalyser::requestUpdate() {
+    ++m_generation;
+    m_futureWatcher->cancel();
     if (m_source.isEmpty() && !m_sourceItem) {
         return;
     }
 
     if (!m_sourceItem || (m_sourceItem->window() && m_sourceItem->window()->isVisible() && m_sourceItem->width() > 0 &&
                              m_sourceItem->height() > 0)) {
-        update();
+        // Source, size and image status often change in the same GUI turn.
+        // Capture/decode only the latest state, especially for GPU readbacks.
+        if (!m_updateQueued) {
+            m_updateQueued = true;
+            QMetaObject::invokeMethod(this, [this] {
+                m_updateQueued = false;
+                // The panel may have closed/resized since this was queued.
+                if (m_sourceItem && (!m_sourceItem->window() || !m_sourceItem->window()->isVisible()
+                    || m_sourceItem->width() <= 0 || m_sourceItem->height() <= 0)) {
+                    requestUpdate();
+                    return;
+                }
+                update();
+            }, Qt::QueuedConnection);
+        }
     } else if (m_sourceItem) {
         if (!m_sourceItem->window()) {
             QObject::connect(m_sourceItem, &QQuickItem::windowChanged, this, &ImageAnalyser::requestUpdate,
@@ -130,6 +154,7 @@ void ImageAnalyser::requestUpdate() {
 }
 
 void ImageAnalyser::update() {
+    const auto generation = m_generation;
     if (m_source.isEmpty() && !m_sourceItem) {
         return;
     }
@@ -145,13 +170,28 @@ void ImageAnalyser::update() {
                 Qt::SingleShotConnection);
             return;
         }
-        QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready, this, [grabResult, this] {
-            m_futureWatcher->setFuture(QtConcurrent::run(&ImageAnalyser::analyse, grabResult->image(), m_rescaleSize));
-        });
+        QObject::connect(grabResult.data(), &QQuickItemGrabResult::ready, this, [grabResult, generation, this] {
+            if (generation != m_generation)
+                return;
+            const auto image = grabResult->image();
+            const auto size = m_rescaleSize;
+            m_futureGeneration = generation;
+            m_futureWatcher->setFuture(QtConcurrent::run(util::backgroundPool(), [image, size](QPromise<AnalyseResult>& promise) {
+                util::lowerBackgroundPriority();
+                if (!promise.isCanceled())
+                    analyse(promise, image, size);
+            }));
+        }, Qt::SingleShotConnection);
     } else {
-        m_futureWatcher->setFuture(QtConcurrent::run([=, this](QPromise<AnalyseResult>& promise) {
-            const QImage image(m_source);
-            analyse(promise, image, m_rescaleSize);
+        const auto source = m_source;
+        const auto size = m_rescaleSize;
+        m_futureGeneration = generation;
+        m_futureWatcher->setFuture(QtConcurrent::run(util::backgroundPool(), [source, size](QPromise<AnalyseResult>& promise) {
+            util::lowerBackgroundPriority();
+            if (promise.isCanceled())
+                return;
+            const QImage image(source);
+            analyse(promise, image, size);
         }));
     }
 }
