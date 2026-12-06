@@ -171,8 +171,8 @@ Item {
                         id: iconComp
 
                         IconImage {
-                            asynchronous: true
-                            source: Quickshell.iconPath(action.modelData.identifier)
+                            asynchronous: !source.toString().startsWith("image://icon/")
+                            source: Icons.iconSource(action.modelData.identifier)
                         }
                     }
 

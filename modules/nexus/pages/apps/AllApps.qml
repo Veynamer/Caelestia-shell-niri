@@ -56,9 +56,9 @@ PageBase {
                     spacing: Tokens.spacing.medium
 
                     IconImage {
-                        asynchronous: true
+                        asynchronous: !source.toString().startsWith("image://icon/")
                         implicitSize: Math.round(Tokens.font.icon.large.pointSize * 1.8)
-                        source: Quickshell.iconPath(appItem.modelData.icon, "image-missing")
+                        source: Icons.iconSource(appItem.modelData.icon)
                     }
 
                     ColumnLayout {

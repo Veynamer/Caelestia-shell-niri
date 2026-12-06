@@ -9,6 +9,12 @@ Singleton {
     id: root
 
     readonly property string home: Quickshell.env("HOME")
+    property int profilePictureRevision
+    readonly property url profilePicture: {
+        CUtils.dependency(profilePictureRevision);
+        const path = CUtils.localFileUrl(`${home}/.face`);
+        return CUtils.fileExists(path) ? path : "";
+    }
     readonly property string pictures: Quickshell.env("XDG_PICTURES_DIR") || `${home}/Pictures`
     readonly property string videos: Quickshell.env("XDG_VIDEOS_DIR") || `${home}/Videos`
 

@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Services.Notifications
+import Caelestia
 import Caelestia.Config
 
 Singleton {
@@ -142,9 +143,26 @@ Singleton {
 
     function getAppIcon(name: string, fallback: string): string {
         const icon = DesktopEntries.heuristicLookup(name)?.icon;
-        if (fallback !== "undefined")
-            return Quickshell.iconPath(icon, fallback);
-        return Quickshell.iconPath(icon);
+        return iconSource(icon ?? "", fallback);
+    }
+
+    function iconSource(icon: string, fallback = "image-missing"): string {
+        if (!icon)
+            return Quickshell.iconPath(fallback);
+        // Quickshell also wraps image-path hints in its icon provider. Unwrap
+        // local files before the URL reaches QIcon's theme-name lookup.
+        if (icon.startsWith("image://icon/")) {
+            const name = icon.slice("image://icon/".length);
+            if (name.startsWith("/") || name.startsWith("file:"))
+                return iconSource(name, fallback);
+        }
+        if (icon.startsWith("/"))
+            return CUtils.localFileUrl(icon).toString();
+        // Notification and desktop-entry icons may already be URLs, including
+        // file:// and image:// providers. Only names belong in the theme loader.
+        if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(icon))
+            return icon;
+        return Quickshell.iconPath(icon, fallback);
     }
 
     function getAppCategoryIcon(name: string, fallback: string): string {

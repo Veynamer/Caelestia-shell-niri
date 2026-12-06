@@ -9,7 +9,9 @@ IconImage {
 
     required property color colour
 
-    asynchronous: true
+    // The theme provider uses QIcon and must initialise its GUI objects on the
+    // GUI thread. File and notification image providers still load asynchronously.
+    asynchronous: !source.toString().startsWith("image://icon/")
 
     layer.enabled: true
     layer.effect: Colouriser {

@@ -95,6 +95,14 @@ bool CUtils::copyFile(const QUrl& source, const QUrl& target, bool overwrite) {
     return QFile::copy(source.toLocalFile(), target.toLocalFile());
 }
 
+QUrl CUtils::localFileUrl(const QString& path) {
+    return QUrl::fromLocalFile(path);
+}
+
+bool CUtils::fileExists(const QUrl& path) {
+    return path.isLocalFile() && QFileInfo(path.toLocalFile()).isFile();
+}
+
 bool CUtils::deleteFile(const QUrl& path) {
     if (!path.isLocalFile()) {
         qCWarning(lcCUtils) << "deleteFile: path" << path << "is not a local file";
