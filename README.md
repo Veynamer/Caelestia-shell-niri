@@ -145,10 +145,25 @@ via a `hl.on("hyprland.start", ...)` function in the Hyprland config.
 
 ### Shortcuts/IPC
 
-All keybinds are accessible via Hyprland [global shortcuts](https://wiki.hypr.land/Configuring/Basics/Binds/#dbus-global-shortcuts).
-If using the [Caelestia dotfiles][dots-repo], the keybinds are already configured for you.
-Otherwise, the [`keybinds.lua`](https://github.com/caelestia-dots/caelestia/blob/main/hypr/hyprland/keybinds.lua#L63-L67) file
-contains an example of how to use global shortcuts.
+The niri backend is selected when `NIRI_SOCKET` is set. Workspace IDs remain distinct from their per-output indices. Keyboard layouts and window actions use niri IPC; monitor names select brightness devices. Clicking a window icon in the workspace bar focuses that window. Numeric `id:` brightness queries remain specific to Hyprland.
+
+On niri, the dashboard includes a **Niri** tab with fullscreen, windowed (fake) fullscreen, centering, window screenshots, shortcut inhibition, Overview, and workspace transfer controls, adapted from [niri-caelestia-shell](https://github.com/AyushKr2003/niri-caelestia-shell). The tab targets the active window on the dashboard's output. Workspace buttons include the output name and move the window without following it. Screenshots go to the clipboard and niri's configured screenshot path. Shortcut inhibition only affects applications that request it; its button closes the dashboard and waits for the application's keyboard focus before toggling it. Fullscreen and inhibition buttons do not indicate their current state because niri's window IPC does not expose it.
+
+The niri port is in progress. Window previews, fullscreen-dependent hiding, Caps/Num indicators, pinning, special workspaces, and compositor game mode are currently unavailable. The screenshot picker supports manual area selection; automatic window selection is disabled on niri. Interactive drawers use exclusive keyboard focus while open; clicking outside a drawer on its output dismisses it and consumes that click. Multi-monitor dismissal and screenshot scaling still need interactive verification.
+
+On Hyprland, keybinds are available through [global shortcuts](https://wiki.hypr.land/Configuring/Basics/Binds/#dbus-global-shortcuts).
+On niri, bind actions to Quickshell IPC. These examples use syntax supported by niri 26.04:
+
+```kdl
+binds {
+    Super+Space repeat=false { spawn "qs" "ipc" "-c" "caelestia" "call" "drawers" "toggle" "launcher"; }
+    Super+D repeat=false { spawn "qs" "ipc" "-c" "caelestia" "call" "drawers" "toggle" "dashboard"; }
+    Super+O repeat=false { spawn "qs" "ipc" "-c" "caelestia" "call" "niri" "toggleOverview"; }
+    Super+N repeat=false { spawn "qs" "ipc" "-c" "caelestia" "call" "shortcut_toggleDnd" "press"; }
+}
+```
+
+Each shortcut is exposed as `shortcut_<name>` with `press` and `release` calls. If using the [Caelestia dotfiles][dots-repo], the Hyprland keybinds are already configured there; otherwise, the [`keybinds.lua`](https://github.com/caelestia-dots/caelestia/blob/main/hypr/hyprland/keybinds.lua#L63-L67) file shows the Hyprland global shortcut setup.
 
 All IPC commands can be accessed via `caelestia shell ...`, for example:
 
@@ -226,7 +241,7 @@ For example, to automatically hide the bar on the monitor named `DP-1`:
 >
 > <details><summary>Ignored options</summary>
 >
-> - `appearance`: `anim.*`, `transparency.*`
+> - `appearance`: `shaderQuality`, `anim.*`, `transparency.*`
 > - `bar.tray`: `hiddenIcons`, `iconSubs`
 > - `bar.workspaces`: `ignoredTags`, `specialWorkspaceIcons`, `windowIcons`, `workspaceIcons`
 > - `dashboard`: `mediaUpdateInterval`, `resourceUpdateInterval`
@@ -258,6 +273,7 @@ For example, to automatically hide the bar on the monitor named `DP-1`:
     "enabled": true,
     "appearance": {
         "deformScale": 1,
+        "shaderQuality": "Ultra",
         "rounding": {
             "scale": 1
         },
@@ -1030,6 +1046,34 @@ See the [manual installation](#manual-installation) section for the correspondin
 
 Please read the [configuring](#configuring) section.
 If there is no corresponding option, make a [feature request](https://github.com/caelestia-dots/shell/issues/new?template=feature.yml).
+
+### Panel backgrounds are missing and the log reports missing GLSL shader code
+
+The custom shaders include GLSL 1.20 and GLSL ES 1.00 variants alongside the modern variants. If an older GPU reports `No GLSL shader code found` for version 120, rebuild the `caelestia-blobsplugin`, `caelestia-componentsplugin`, and `caelestia-shadersplugin` targets and restart the shell with those updated plugins. Without a matching shader, panel backgrounds can disappear while text remains visible. Desktop OpenGL 2.1 rendering has been checked on Intel GM45; support for other drivers still needs testing.
+
+Use an optimized Release build when evaluating animation and scrolling performance. A build with `-O0` is suitable for correctness checks but leaves the C++ plugins unoptimized; `-O2 -g0 -DNDEBUG` with LTO disabled is an alternative to the default Release flags when build memory is limited. Panel shaders prepare geometry-dependent border calculations on the CPU and skip zero-contribution work while retaining the same smoothing, shadows, and animation settings.
+
+### Can I reduce shader workload on older graphics hardware?
+
+Open **Nexus → Wallpaper & style → Shader quality**. The selection applies immediately and is saved as
+`appearance.shaderQuality` in the global `shell.json`:
+
+| Preset | Effect texture dimensions | Pixel count relative to native |
+| --- | --- | --- |
+| `Ultra` (default) | 100% | 100% |
+| `Balanced` | 75% | about 56% |
+| `Performance` | 50% | about 25% |
+
+The presets affect the decorative panel background and blurred Nexus logo.
+Wallpapers and their transitions retain native resolution, as do text and controls.
+Lower presets trade edge/detail quality for fewer effect pixels;
+they do not change the compositor, animation durations, or the display refresh rate. This is not a guaranteed FPS
+increase: driver/presentation waits and other rendering work can still dominate frame time.
+
+Shell-owned image analysis, directory scans and disk statistics use a separate serial worker pool. On Linux its
+workers and the image-cache worker request nice 10 and best-effort I/O priority 7; the GUI, render thread, audio
+processing and Qt's global worker pool retain their existing priorities. Cache compression stays on its worker
+instead of distributing blocks across the global pool. I/O priority effectiveness depends on the storage scheduler.
 
 ### How do I make my colour scheme change to match my wallpaper?
 
