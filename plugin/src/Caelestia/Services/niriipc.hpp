@@ -46,11 +46,16 @@ public:
     Q_INVOKABLE void focusWindow(const QString& id);
     Q_INVOKABLE void closeWindow(const QString& id = {});
     Q_INVOKABLE void toggleFullscreen(const QString& id = {});
+    Q_INVOKABLE void toggleWindowedFullscreen(const QString& id);
+    Q_INVOKABLE void centerWindow(const QString& id);
+    Q_INVOKABLE void screenshotWindow(const QString& id);
+    Q_INVOKABLE void toggleKeyboardShortcutsInhibit(const QString& id);
     Q_INVOKABLE void toggleFloating(const QString& id = {});
     Q_INVOKABLE void focusWorkspaceById(const QString& id);
     Q_INVOKABLE void focusWorkspaceByIndex(int index);
     Q_INVOKABLE void moveWindowToWorkspace(const QString& windowId, const QString& workspaceId, bool follow = true);
     Q_INVOKABLE void switchLayout(const QString& layout);
+    Q_INVOKABLE void toggleOverview();
     Q_INVOKABLE void powerOffMonitors();
     Q_INVOKABLE void powerOnMonitors();
     Q_INVOKABLE void reloadConfig();
@@ -76,6 +81,7 @@ private:
     void requestWorkspaces();
     void sendRequest(const QByteArray& request, ResponseHandler handler = {});
     void sendAction(const QString& action, const QJsonObject& arguments = {});
+    void finishShortcutFocus(const QString& id);
     void setAvailable(bool available);
     void setConnected(bool connected);
     void setLastError(const QString& error);
@@ -86,6 +92,8 @@ private:
     QString m_lastError;
     QLocalSocket* m_eventSocket = nullptr;
     QTimer* m_reconnectTimer = nullptr;
+    QTimer* m_shortcutFocusTimer = nullptr;
+    QString m_shortcutWindowId;
     QByteArray m_eventBuffer;
     QVariantList m_windows;
     QVariantList m_workspaces;

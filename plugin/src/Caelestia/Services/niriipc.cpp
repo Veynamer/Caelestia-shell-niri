@@ -115,7 +115,25 @@ NiriIpc::NiriIpc(QObject* parent)
     : QObject(parent)
     , m_socketPath(qEnvironmentVariable("NIRI_SOCKET"))
     , m_eventSocket(new QLocalSocket(this))
-    , m_reconnectTimer(new QTimer(this)) {
+    , m_reconnectTimer(new QTimer(this))
+    , m_shortcutFocusTimer(new QTimer(this)) {
+    m_shortcutFocusTimer->setSingleShot(true);
+    m_shortcutFocusTimer->setInterval(1500);
+    QObject::connect(m_shortcutFocusTimer, &QTimer::timeout, this, [this] {
+        m_shortcutWindowId.clear();
+        setLastError(u"Could not focus the window for shortcut inhibition"_s);
+    });
+    QObject::connect(this, &NiriIpc::windowsChanged, this, [this] {
+        if (m_shortcutWindowId.isEmpty())
+            return;
+        const auto exists = std::any_of(m_windows.cbegin(), m_windows.cend(), [this](const QVariant& value) {
+            return value.toMap().value(u"id"_s).toString() == m_shortcutWindowId;
+        });
+        if (!exists) {
+            m_shortcutFocusTimer->stop();
+            m_shortcutWindowId.clear();
+        }
+    });
     m_reconnectTimer->setSingleShot(true);
     QObject::connect(m_reconnectTimer, &QTimer::timeout, this, &NiriIpc::connectEventSocket);
 
@@ -214,6 +232,55 @@ void NiriIpc::toggleFloating(const QString& id) {
     sendAction(u"ToggleWindowFloating"_s, arguments);
 }
 
+void NiriIpc::toggleWindowedFullscreen(const QString& id) {
+    if (!id.isEmpty())
+        sendAction(u"ToggleWindowedFullscreen"_s, { { u"id"_s, actionId(id) } });
+}
+
+void NiriIpc::centerWindow(const QString& id) {
+    if (!id.isEmpty())
+        sendAction(u"CenterWindow"_s, { { u"id"_s, actionId(id) } });
+}
+
+void NiriIpc::screenshotWindow(const QString& id) {
+    if (!id.isEmpty())
+        sendAction(u"ScreenshotWindow"_s, {
+            { u"id"_s, actionId(id) },
+            { u"write_to_disk"_s, true },
+            { u"show_pointer"_s, false },
+        });
+}
+
+void NiriIpc::toggleKeyboardShortcutsInhibit(const QString& id) {
+    if (!m_connected || id.isEmpty() || !m_shortcutWindowId.isEmpty())
+        return;
+    const auto it = std::find_if(m_windows.cbegin(), m_windows.cend(), [id](const QVariant& value) {
+        return value.toMap().value(u"id"_s).toString() == id;
+    });
+    if (it == m_windows.cend())
+        return;
+    // This niri action has no ID argument and acts on keyboard focus only.
+    if (it->toMap().value(u"focused"_s).toBool()) {
+        sendAction(u"ToggleKeyboardShortcutsInhibit"_s);
+        return;
+    }
+    m_shortcutWindowId = id;
+    m_shortcutFocusTimer->start();
+    focusWindow(id);
+}
+
+void NiriIpc::finishShortcutFocus(const QString& id) {
+    if (m_shortcutWindowId.isEmpty() || id.isEmpty())
+        return;
+    const auto target = m_shortcutWindowId;
+    m_shortcutWindowId.clear();
+    m_shortcutFocusTimer->stop();
+    if (m_connected && id == target)
+        sendAction(u"ToggleKeyboardShortcutsInhibit"_s);
+    else
+        setLastError(u"Window focus changed; shortcut inhibition cancelled"_s);
+}
+
 void NiriIpc::focusWorkspaceById(const QString& id) {
     sendAction(u"FocusWorkspace"_s, { { u"reference"_s, QJsonObject { { u"Id"_s, actionId(id) } } } });
 }
@@ -239,6 +306,10 @@ void NiriIpc::switchLayout(const QString& layout) {
     else
         target = QJsonObject { { u"Index"_s, layout.toInt() } };
     sendAction(u"SwitchLayout"_s, { { u"layout"_s, target } });
+}
+
+void NiriIpc::toggleOverview() {
+    sendAction(u"ToggleOverview"_s);
 }
 
 void NiriIpc::powerOffMonitors() {
@@ -316,9 +387,24 @@ void NiriIpc::handleEvent(const QJsonObject& event) {
             m_windows = windows;
             emit windowsChanged();
         }
+        for (const auto& value : m_windows) {
+            const auto window = value.toMap();
+            if (window.value(u"focused"_s).toBool()) {
+                finishShortcutFocus(window.value(u"id"_s).toString());
+                break;
+            }
+        }
     } else if (event.contains(u"WindowOpenedOrChanged"_s)) {
         const auto window = jsonWindow(event.value(u"WindowOpenedOrChanged"_s).toObject().value(u"window"_s).toObject());
         const auto id = window.value(u"id"_s).toString();
+        // The protocol may carry a focus change in this event alone.
+        if (window.value(u"focused"_s).toBool()) {
+            for (auto& value : m_windows) {
+                auto previous = value.toMap();
+                previous.insert(u"focused"_s, false);
+                value = previous;
+            }
+        }
         const auto it = std::find_if(m_windows.begin(), m_windows.end(), [id](const QVariant& value) {
             return value.toMap().value(u"id"_s).toString() == id;
         });
@@ -327,6 +413,8 @@ void NiriIpc::handleEvent(const QJsonObject& event) {
         else
             *it = window;
         emit windowsChanged();
+        if (window.value(u"focused"_s).toBool())
+            finishShortcutFocus(id);
     } else if (event.contains(u"WindowClosed"_s)) {
         const auto id = jsonId(event.value(u"WindowClosed"_s).toObject().value(u"id"_s));
         const auto oldSize = m_windows.size();
@@ -349,6 +437,7 @@ void NiriIpc::handleEvent(const QJsonObject& event) {
         }
         if (changed)
             emit windowsChanged();
+        finishShortcutFocus(id);
     } else if (event.contains(u"WindowLayoutsChanged"_s)) {
         bool changed = false;
         for (const auto& value : event.value(u"WindowLayoutsChanged"_s).toObject().value(u"changes"_s).toArray()) {
@@ -500,7 +589,11 @@ void NiriIpc::sendAction(const QString& action, const QJsonObject& arguments) {
     const QJsonObject request {
         { u"Action"_s, QJsonObject { { action, arguments } } },
     };
-    sendRequest(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
+    sendRequest(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n', [this](const QJsonValue& response) {
+        const auto error = response.toObject().value(u"Err"_s);
+        if (!error.isUndefined())
+            setLastError(u"niri action failed: %1"_s.arg(error.toString()));
+    });
 }
 
 void NiriIpc::setAvailable(bool available) {
@@ -511,6 +604,10 @@ void NiriIpc::setAvailable(bool available) {
 }
 
 void NiriIpc::setConnected(bool connected) {
+    if (!connected) {
+        m_shortcutFocusTimer->stop();
+        m_shortcutWindowId.clear();
+    }
     if (m_connected == connected)
         return;
     m_connected = connected;

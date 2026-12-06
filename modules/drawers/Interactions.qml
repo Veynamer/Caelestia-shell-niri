@@ -17,6 +17,8 @@ CustomMouseArea {
     required property Bar.BarWrapper bar
     required property real borderThickness
     required property bool fullscreen
+    property bool modal
+    signal dismissRequested()
 
     property point dragStart
     property bool dashboardShortcutActive
@@ -64,7 +66,28 @@ CustomMouseArea {
     acceptedButtons: fullscreen ? Qt.NoButton : Qt.AllButtons
     hoverEnabled: true
 
-    onPressed: event => dragStart = Qt.point(event.x, event.y)
+    onPressed: event => {
+        dragStart = Qt.point(event.x, event.y);
+        if (!modal)
+            return;
+
+        const x = event.x;
+        const y = event.y;
+        const inPanel = (screenState.launcher && inBottomPanel(panels.launcher, x, y))
+            || (screenState.dashboard && inTopPanel(panels.dashboard, x, y))
+            || (screenState.session && inRightPanel(panels.sessionWrapper, x, y))
+            || (screenState.sidebar && inRightPanel(panels.sidebar, x, y))
+            || ((popouts.hasCurrent || popouts.isDetached) && inLeftPanel(panels.popoutsWrapper, x, y));
+        if (x >= bar.implicitWidth && !inPanel)
+            dismissRequested();
+    }
+
+    Keys.onEscapePressed: event => {
+        if (modal)
+            dismissRequested();
+        else
+            event.accepted = false;
+    }
     onContainsMouseChanged: {
         if (!containsMouse) {
             // Only hide if not activated by shortcut

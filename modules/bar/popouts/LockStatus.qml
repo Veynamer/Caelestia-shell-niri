@@ -5,13 +5,14 @@ import qs.components
 import qs.services
 
 ColumnLayout {
+    visible: Compositor.supportsLockIndicators
     spacing: Tokens.spacing.small
 
     StyledText {
-        text: Hypr.capsLock ? Tr.tr("Caps lock enabled") : Tr.tr("Caps lock disabled")
+        text: Compositor.capsLock ? Tr.tr("Caps lock enabled") : Tr.tr("Caps lock disabled")
     }
 
     StyledText {
-        text: Hypr.numLock ? Tr.tr("Num lock enabled") : Tr.tr("Num lock disabled")
+        text: Compositor.numLock ? Tr.tr("Num lock enabled") : Tr.tr("Num lock disabled")
     }
 }

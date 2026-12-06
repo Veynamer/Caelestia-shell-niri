@@ -121,7 +121,7 @@ PageBase {
         ToggleRow {
             text: Tr.tr("Game mode")
             subtext: Tr.tr("Toggle game mode")
-            disabled: !Config.utilities.cards.quickToggles
+            disabled: !Config.utilities.cards.quickToggles || !Compositor.supportsGameMode
             checked: root.isToggleOn("gameMode")
             onToggled: root.setToggleOn("gameMode", checked)
         }

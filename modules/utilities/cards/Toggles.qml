@@ -26,6 +26,9 @@ StyledRect {
             if (!item.enabled || seenIds.has(item.id))
                 return false;
 
+            if (item.id === "gameMode" && !Compositor.supportsGameMode)
+                return false;
+
             // TODO: hide wallpaper playing toggle if wallpaper is live
 
             if (item.id === "vpn")

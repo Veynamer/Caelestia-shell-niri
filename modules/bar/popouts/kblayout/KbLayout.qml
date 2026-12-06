@@ -86,12 +86,12 @@ ColumnLayout {
 
             required property int layoutIndex
             required property string label
-            readonly property bool isDisabled: layoutIndex > 3
+            readonly property bool isDisabled: !Compositor.usingNiri && layoutIndex > 3
 
             width: list.width
             height: Math.max(36, rowText.implicitHeight + Tokens.padding.small)
             ToolTip.visible: isDisabled && layer.containsMouse
-            ToolTip.text: Tr.tr("XKB limitation: maximum 4 layouts allowed")
+            ToolTip.text: Compositor.usingNiri ? "" : Tr.tr("XKB limitation: maximum 4 layouts allowed")
 
             StateLayer {
                 id: layer

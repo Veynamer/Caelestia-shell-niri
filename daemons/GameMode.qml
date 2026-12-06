@@ -11,10 +11,14 @@ Scope {
     id: root
 
     function applyGameMode(): void {
-        Hypr.extras.applyOptions(GlobalConfig.utilities.gameMode.options);
+        if (Compositor.supportsGameMode)
+            Hypr.extras.applyOptions(GlobalConfig.utilities.gameMode.options);
     }
 
     function syncState(enableDisable: bool): void {
+        if (!Compositor.supportsGameMode)
+            return;
+
         if (RuntimeState.gameMode) {
             root.applyGameMode();
             if (GlobalConfig.utilities.toasts.gameModeChanged)
@@ -47,19 +51,22 @@ Scope {
 
     IpcHandler {
         function isEnabled(): bool {
-            return RuntimeState.gameMode;
+            return Compositor.supportsGameMode && RuntimeState.gameMode;
         }
 
         function toggle(): void {
-            RuntimeState.gameMode = !RuntimeState.gameMode;
+            if (Compositor.supportsGameMode)
+                RuntimeState.gameMode = !RuntimeState.gameMode;
         }
 
         function enable(): void {
-            RuntimeState.gameMode = true;
+            if (Compositor.supportsGameMode)
+                RuntimeState.gameMode = true;
         }
 
         function disable(): void {
-            RuntimeState.gameMode = false;
+            if (Compositor.supportsGameMode)
+                RuntimeState.gameMode = false;
         }
 
         target: "gameMode"

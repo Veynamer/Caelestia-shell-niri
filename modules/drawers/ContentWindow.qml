@@ -22,13 +22,27 @@ StyledWindow {
 
     readonly property ScreenState screenState: ShellState.forScreen(screen)
 
-    readonly property HyprlandMonitor monitor: Hypr.monitorFor(screen)
-    readonly property HyprlandWorkspace specialWs: Hypr.specialWorkspaceFor(monitor)
-    readonly property bool hasFullscreenOnNormalWs: monitor?.activeWorkspace?.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1) ?? false
-    readonly property bool hasFullscreen: {
-        if (specialWs)
-            return specialWs.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1);
-        return hasFullscreenOnNormalWs;
+    readonly property var output: Compositor.outputForScreen(screen)
+    readonly property var activeWorkspace: Compositor.activeWorkspaceFor(screen)
+    readonly property var specialWs: Compositor.specialWorkspaceFor(screen)
+    readonly property bool hasFullscreenOnNormalWs: Compositor.hasFullscreenOnNormalWorkspace(screen)
+    readonly property bool hasFullscreen: Compositor.hasFullscreenOnScreen(screen)
+    readonly property bool needsGrab: {
+        const s = screenState;
+        const conf = contentItem.Config;
+        return (s.launcher && conf.launcher.enabled) || (s.session && conf.session.enabled)
+            || (s.sidebar && conf.sidebar.enabled) || (!conf.dashboard.showOnHover && s.dashboard && conf.dashboard.enabled)
+            || (panels.popouts.currentName.startsWith("traymenu") && (panels.popouts.current as StackView)?.depth > 1);
+    }
+    readonly property bool niriModal: Compositor.usingNiri && (needsGrab || panels.popouts.isDetached || (panels.popouts.hasCurrent && panels.popouts.currentName === "wirelesspassword"))
+
+    function closePanels(): void {
+        screenState.launcher = false;
+        screenState.session = false;
+        screenState.sidebar = false;
+        screenState.dashboard = false;
+        panels.popouts.close();
+        bar.closeTray();
     }
 
     property real fsTransitionProg: hasFullscreen ? 1 : 0
@@ -41,10 +55,10 @@ StyledWindow {
     property color surfaceColour: Colours.tPalette.m3surface
 
     readonly property int dragMaskPadding: {
-        if (focusGrab.active || panels.popouts.isDetached)
+        if (needsGrab || panels.popouts.isDetached)
             return 0;
 
-        if (specialWs || monitor?.activeWorkspace?.toplevels.values.length > 0)
+        if (specialWs || Compositor.workspaceWindows(activeWorkspace?.id ?? "").length > 0)
             return 0;
 
         const thresholds = [];
@@ -64,14 +78,23 @@ StyledWindow {
     name: "drawers"
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
     WlrLayershell.layer: (fsTransitionProg > 0 && contentItem.Config.general.showOverFullscreen) || (specialWs && hasFullscreenOnNormalWs) ? WlrLayer.Overlay : WlrLayer.Top
-    WlrLayershell.keyboardFocus: screenState.launcher || screenState.session ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: niriModal ? WlrKeyboardFocus.Exclusive : screenState.launcher || screenState.session ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-    mask: hasFullscreen ? emptyRegion : regions
+    // niri has no Hyprland focus-grab protocol. Modal panels receive outside
+    // clicks on this output and dismiss them before returning focus to the app.
+    mask: niriModal ? null : hasFullscreen ? emptyRegion : regions
 
     anchors.top: true
     anchors.bottom: true
     anchors.left: true
     anchors.right: true
+
+    Shortcut {
+        sequence: "Escape"
+        enabled: root.niriModal && !(panels.popouts.hasCurrent && panels.popouts.currentName === "wirelesspassword")
+        context: Qt.WindowShortcut
+        onActivated: root.closePanels()
+    }
 
     Behavior on fsTransitionProg {
         Anim {}
@@ -108,26 +131,9 @@ StyledWindow {
     HyprlandFocusGrab {
         id: focusGrab
 
-        active: {
-            const s = root.screenState;
-            const conf = root.contentItem.Config;
-            if ((s.launcher && conf.launcher.enabled) || (s.session && conf.session.enabled) || (s.sidebar && conf.sidebar.enabled))
-                return true;
-            if (!conf.dashboard.showOnHover && s.dashboard && conf.dashboard.enabled)
-                return true;
-            if (panels.popouts.currentName.startsWith("traymenu") && (panels.popouts.current as StackView)?.depth > 1)
-                return true;
-            return false;
-        }
+        active: !Compositor.usingNiri && root.needsGrab
         windows: [root]
-        onCleared: {
-            root.screenState.launcher = false;
-            root.screenState.session = false;
-            root.screenState.sidebar = false;
-            root.screenState.dashboard = false;
-            panels.popouts.hasCurrent = false;
-            bar.closeTray();
-        }
+        onCleared: root.closePanels()
     }
 
     StyledRect {
@@ -254,6 +260,8 @@ StyledWindow {
         bar: bar
         borderThickness: root.borderLayoutThickness
         fullscreen: root.hasFullscreen
+        modal: root.niriModal
+        onDismissRequested: root.closePanels()
 
         Panels {
             id: panels

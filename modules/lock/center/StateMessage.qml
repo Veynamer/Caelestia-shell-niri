@@ -69,25 +69,30 @@ Item {
     }
 
     readonly property string stateMsg: {
-        if (Hypr.kbLayout !== Hypr.defaultKbLayout) {
-            if (Hypr.capsLock && Hypr.numLock)
-                // TRANSLATORS: %1 = the active keyboard layout name, e.g. "English (US)"
-                return Tr.tr("Caps lock and Num lock are ON.\nKeyboard layout: %1").arg(Hypr.kbLayoutFull);
-            if (Hypr.capsLock)
-                // TRANSLATORS: %1 = the active keyboard layout name, e.g. "English (US)"
-                return Tr.tr("Caps lock is ON. Keyboard layout: %1").arg(Hypr.kbLayoutFull);
-            if (Hypr.numLock)
-                // TRANSLATORS: %1 = the active keyboard layout name, e.g. "English (US)"
-                return Tr.tr("Num lock is ON. Keyboard layout: %1").arg(Hypr.kbLayoutFull);
-            // TRANSLATORS: %1 = the active keyboard layout name, e.g. "English (US)"
-            return Tr.tr("Keyboard layout: %1").arg(Hypr.kbLayoutFull);
+        if (Compositor.usingNiri) {
+            const layout = Compositor.keyboardLayoutName;
+            return layout ? Tr.tr("Keyboard layout: %1").arg(layout) : "";
         }
 
-        if (Hypr.capsLock && Hypr.numLock)
+        if (Compositor.keyboardLayoutLabel !== Compositor.defaultKeyboardLayoutName) {
+            if (Compositor.capsLock && Compositor.numLock)
+                // TRANSLATORS: %1 = the active keyboard layout name, e.g. "English (US)"
+                return Tr.tr("Caps lock and Num lock are ON.\nKeyboard layout: %1").arg(Compositor.keyboardLayoutName);
+            if (Compositor.capsLock)
+                // TRANSLATORS: %1 = the active keyboard layout name, e.g. "English (US)"
+                return Tr.tr("Caps lock is ON. Keyboard layout: %1").arg(Compositor.keyboardLayoutName);
+            if (Compositor.numLock)
+                // TRANSLATORS: %1 = the active keyboard layout name, e.g. "English (US)"
+                return Tr.tr("Num lock is ON. Keyboard layout: %1").arg(Compositor.keyboardLayoutName);
+            // TRANSLATORS: %1 = the active keyboard layout name, e.g. "English (US)"
+            return Tr.tr("Keyboard layout: %1").arg(Compositor.keyboardLayoutName);
+        }
+
+        if (Compositor.capsLock && Compositor.numLock)
             return Tr.tr("Caps lock and Num lock are ON.");
-        if (Hypr.capsLock)
+        if (Compositor.capsLock)
             return Tr.tr("Caps lock is ON.");
-        if (Hypr.numLock)
+        if (Compositor.numLock)
             return Tr.tr("Num lock is ON.");
 
         return "";

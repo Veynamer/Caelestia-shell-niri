@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Wayland
 import Caelestia
 import Caelestia.I18n
@@ -18,8 +17,8 @@ MouseArea {
 
     property bool onClient
 
-    property real realBorderWidth: onClient ? (Hypr.options["general:border_size"] ?? 1) : 2
-    property real realRounding: onClient ? (Hypr.options["decoration:rounding"] ?? 0) : 0
+    property real realBorderWidth: onClient ? Compositor.windowBorderWidth : 2
+    property real realRounding: onClient ? Compositor.windowBorderRounding : 0
 
     property real ssx
     property real ssy
@@ -35,39 +34,32 @@ MouseArea {
     property real sh: Math.abs(sy - ey)
 
     property list<var> clients: {
-        const mon = Hypr.monitorFor(screen);
-        if (!mon)
+        // niri geometry can be absent and does not provide stacking order.
+        // Keep manual area selection until window hit testing is verified.
+        if (!Compositor.supportsWindowHitTesting)
+            return [];
+        const workspace = Compositor.specialWorkspaceFor(screen) ?? Compositor.activeWorkspaceFor(screen);
+        if (!workspace)
             return [];
 
-        const wsAddress = Hypr.specialWorkspaceFor(mon)?.address ?? mon.activeWorkspace?.address;
-        if (!wsAddress)
-            return [];
-
-        return Hypr.toplevelsForWs(wsAddress).sort((a, b) => {
-            // Pinned first, then fullscreen, then floating, then any other
-            const ac = a?.lastIpcObject;
-            const bc = b?.lastIpcObject;
-            if (!ac || !bc)
-                return !ac - !bc; // Missing IPC last
-            return (bc.pinned - ac.pinned) || ((bc.fullscreen !== 0) - (ac.fullscreen !== 0)) || (bc.floating - ac.floating);
-        });
+        return Compositor.workspaceWindows(workspace.id).sort((a, b) => (Number(b.pinned) - Number(a.pinned)) || (Number(b.fullscreen) - Number(a.fullscreen)) || (Number(b.floating) - Number(a.floating)));
     }
 
     function checkClientRects(x: real, y: real): void {
+        onClient = false;
         for (const client of clients) {
             if (!client)
                 continue;
 
-            const ipc = client.lastIpcObject;
-            if (!ipc?.at || !ipc?.size)
+            if (!client.position || !client.size)
                 continue;
 
-            let {
-                at: [cx, cy],
-                size: [cw, ch]
-            } = ipc;
-            cx -= screen.x;
-            cy -= screen.y;
+            let [cx, cy] = client.position;
+            const [cw, ch] = client.size;
+            if (!Compositor.usingNiri) {
+                cx -= screen.x;
+                cy -= screen.y;
+            }
             if (cx <= x && cy <= y && cx + cw >= x && cy + ch >= y) {
                 onClient = true;
                 sx = cx;
@@ -80,6 +72,8 @@ MouseArea {
     }
 
     function save(): void {
+        if (sw < 1 || sh < 1)
+            return;
         const tmpfile = Qt.resolvedUrl(`/tmp/caelestia-picker-${Quickshell.processId}-${Date.now()}.png`);
         CUtils.saveItem(screencopy, tmpfile, Qt.rect(Math.ceil(rsx), Math.ceil(rsy), Math.floor(sw), Math.floor(sh)), path => {
             if (root.loader.clipboardOnly) {
@@ -100,23 +94,22 @@ MouseArea {
     cursorShape: Qt.CrossCursor
 
     Component.onCompleted: {
-        Hypr.extras.refreshOptions();
-
+        Compositor.refreshWindowDecoration();
         // Break binding if frozen
         if (loader.freeze)
             clients = clients;
 
         opacity = 1;
 
-        const ipc = clients[0]?.lastIpcObject;
-        if (ipc?.at && ipc?.size) {
-            const cx = ipc.at[0] - screen.x;
-            const cy = ipc.at[1] - screen.y;
+        const client = clients[0];
+        if (client?.position && client?.size) {
+            const cx = client.position[0] - (Compositor.usingNiri ? 0 : screen.x);
+            const cy = client.position[1] - (Compositor.usingNiri ? 0 : screen.y);
             onClient = true;
             sx = cx;
             sy = cy;
-            ex = cx + ipc.size[0];
-            ey = cy + ipc.size[1];
+            ex = cx + client.size[0];
+            ey = cy + client.size[1];
         } else {
             sx = screen.width / 2 - 100;
             sy = screen.height / 2 - 100;
@@ -151,8 +144,8 @@ MouseArea {
             onClient = false;
             sx = ssx;
             sy = ssy;
-            ex = x;
-            ey = y;
+            ex = Math.max(0, Math.min(screen.width, x));
+            ey = Math.max(0, Math.min(screen.height, y));
         } else {
             checkClientRects(x, y);
         }
@@ -196,17 +189,6 @@ MouseArea {
             target: root.loader
             property: "activeAsync"
             value: false
-        }
-    }
-
-    Process {
-        running: true
-        command: ["hyprctl", "cursorpos", "-j"]
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const pos = JSON.parse(text);
-                root.checkClientRects(pos.x - root.screen.x, pos.y - root.screen.y);
-            }
         }
     }
 

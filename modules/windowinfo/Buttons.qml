@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import Caelestia.Config
 import Caelestia.I18n
 import qs.components
@@ -11,6 +12,7 @@ ColumnLayout {
     id: root
 
     required property var client
+    required property ShellScreen screen
     property bool moveToWsExpanded
 
     anchors.fill: parent
@@ -88,21 +90,20 @@ ColumnLayout {
         }
 
         Repeater {
-            model: 10
+            model: Compositor.workspacesForScreen(root.screen, true, true, [], 10)
 
             WButton {
-                required property int index
-                readonly property int wsId: Math.floor((Math.max(1, Hypr.activeWsNumber) - 1) / 10) * 10 + index + 1
-                readonly property bool isCurrent: root.client?.workspace?.address === String(wsId)
+                required property var modelData
+                readonly property bool isCurrent: root.client?.workspaceId === modelData.id
 
                 onClicked: {
-                    Hypr.dispatch(`hl.dsp.window.move({ window = "address:0x${root.client?.address}", workspace = "${wsId}", follow = true })`);
+                    Compositor.moveWindowToWorkspace(root.client, modelData, true);
                 }
 
                 color: isCurrent ? Colours.tPalette.m3surfaceContainerHighest : Colours.palette.m3tertiaryContainer
                 textColor: isCurrent ? Colours.palette.m3onSurface : Colours.palette.m3onTertiaryContainer
-                text: wsId
-                disabled: isCurrent
+                text: Compositor.displayWorkspaceName(modelData, modelData.id)
+                disabled: isCurrent || !root.client
             }
         }
     }
@@ -113,18 +114,19 @@ ColumnLayout {
         Layout.rightMargin: Tokens.padding.large
         Layout.bottomMargin: Tokens.padding.large
 
-        spacing: root.client?.lastIpcObject.floating ? Tokens.spacing.medium : Tokens.spacing.small
+        spacing: root.client?.floating ? Tokens.spacing.medium : Tokens.spacing.small
 
         WButton {
             color: Colours.palette.m3secondaryContainer
             textColor: Colours.palette.m3onSecondaryContainer
-            text: root.client?.lastIpcObject.floating ? Tr.tr("Tile") : Tr.tr("Float")
-            onClicked: Hypr.dispatch(`hl.dsp.window.float({ window = "address:0x${root.client?.address}" })`)
+            text: root.client?.floating ? Tr.tr("Tile") : Tr.tr("Float")
+            disabled: !root.client
+            onClicked: Compositor.toggleFloating(root.client)
         }
 
         Loader {
             asynchronous: true
-            active: root.client?.lastIpcObject.floating ?? false
+            active: !Compositor.usingNiri && (root.client?.floating ?? false)
             Layout.fillWidth: active
             Layout.leftMargin: active ? 0 : -parent.spacing
             Layout.rightMargin: active ? 0 : -parent.spacing
@@ -132,16 +134,17 @@ ColumnLayout {
             sourceComponent: WButton {
                 color: Colours.palette.m3secondaryContainer
                 textColor: Colours.palette.m3onSecondaryContainer
-                text: root.client?.lastIpcObject.pinned ? Tr.tr("Unpin") : Tr.tr("Pin")
-                onClicked: Hypr.dispatch(`hl.dsp.window.pin({ window = "address:0x${root.client?.address}" })`)
+                text: root.client?.pinned ? Tr.tr("Unpin") : Tr.tr("Pin")
+                onClicked: Compositor.togglePinned(root.client)
             }
         }
 
         WButton {
             color: Colours.palette.m3errorContainer
             textColor: Colours.palette.m3onErrorContainer
-            text: Tr.tr("Kill")
-            onClicked: Hypr.dispatch(`hl.dsp.window.kill({ window = "address:0x${root.client?.address}" })`)
+            text: Tr.tr("Close")
+            disabled: !root.client
+            onClicked: Compositor.closeWindow(root.client)
         }
     }
 

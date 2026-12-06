@@ -64,7 +64,7 @@ Item {
     implicitWidth: nonAnimWidth
     implicitHeight: nonAnimHeight
 
-    focus: hasCurrent
+    focus: hasCurrent || isDetached
     Keys.onEscapePressed: {
         // Forward escape to password popout if active, otherwise close
         if (currentName === "wirelesspassword" && content.item) {
@@ -91,13 +91,13 @@ Item {
     }
 
     HyprlandFocusGrab {
-        active: root.isDetached
+        active: !Compositor.usingNiri && root.isDetached
         windows: [QsWindow.window]
         onCleared: root.close()
     }
 
     Binding {
-        when: root.isDetached || (root.hasCurrent && root.currentName === "wirelesspassword")
+        when: !Compositor.usingNiri && (root.isDetached || (root.hasCurrent && root.currentName === "wirelesspassword"))
 
         target: QsWindow.window
         property: "WlrLayershell.keyboardFocus"
@@ -123,7 +123,7 @@ Item {
 
         sourceComponent: WindowInfo {
             screen: root.screen
-            client: Hypr.activeToplevel
+            client: Compositor.activeWindow
         }
     }
 

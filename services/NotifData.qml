@@ -54,11 +54,7 @@ QtObject {
     property list<var> actions
 
     readonly property bool hasFullscreen: {
-        const monitor = Hypr.focusedMonitor;
-        const specialWs = Hypr.focusedSpecialWorkspace;
-        if (specialWs)
-            return specialWs.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1);
-        return monitor?.activeWorkspace?.toplevels.values.some(t => t.lastIpcObject.fullscreen > 1) ?? false;
+        return Compositor.hasFullscreenOnFocusedOutput();
     }
 
     readonly property Timer timer: Timer {

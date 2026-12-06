@@ -5,6 +5,7 @@ import Quickshell.Io
 import Caelestia
 import Caelestia.Config
 import Caelestia.I18n
+import qs.services
 
 // TODO: handle this better later
 
@@ -18,18 +19,47 @@ Item {
     property bool _notifiedLimit: false
 
     function start() {
+        if (Compositor.usingNiri) {
+            _syncNiriLayouts();
+            return;
+        }
+
         xkbXmlBase.running = true;
         getKbLayoutOpt.running = true;
     }
 
     function refresh() {
+        if (Compositor.usingNiri) {
+            _syncNiriLayouts();
+            return;
+        }
+
         _notifiedLimit = false;
         getKbLayoutOpt.running = true;
     }
 
     function switchTo(idx) {
+        if (Compositor.usingNiri) {
+            Compositor.switchKeyboardLayout(idx);
+            return;
+        }
+
         switchProc.command = ["hyprctl", "switchxkblayout", "all", String(idx)];
         switchProc.running = true;
+    }
+
+    function _syncNiriLayouts() {
+        const names = Compositor.keyboardLayouts;
+        layoutsModel.clear();
+        for (let index = 0; index < names.length; index++) {
+            const label = String(names[index] ?? "").trim();
+            if (label)
+                layoutsModel.append({ layoutIndex: index, token: label, label });
+        }
+
+        activeIndex = Compositor.keyboardLayoutIndex;
+        activeLabel = activeIndex >= 0 && activeIndex < layoutsModel.count ? layoutsModel.get(activeIndex).label : "";
+        _rebuildVisible();
     }
 
     function _buildXmlMap(xml) {
@@ -108,7 +138,7 @@ Item {
         arr = arr.filter(i => i.layoutIndex !== activeIndex);
         arr.forEach(i => visibleModel.append(i));
 
-        if (!GlobalConfig.utilities.toasts.kbLimit)
+        if (Compositor.usingNiri || !GlobalConfig.utilities.toasts.kbLimit)
             return;
 
         if (layoutsModel.count > 4) {
@@ -117,6 +147,9 @@ Item {
     }
 
     function _pretty(token) {
+        if (Compositor.usingNiri)
+            return token;
+
         const code = token.replace(/\(.*\)$/, "").trim();
         if (_xkbMap[code])
             // TRANSLATORS: %1 = layout code, %2 = layout name
@@ -133,6 +166,18 @@ Item {
 
     ListModel {
         id: layoutsModel
+    }
+
+    Connections {
+        target: Compositor.usingNiri ? Niri : null
+
+        function onKeyboardLayoutsChanged(): void {
+            model._syncNiriLayouts();
+        }
+
+        function onKeyboardLayoutIndexChanged(): void {
+            model._syncNiriLayouts();
+        }
     }
 
     Process {

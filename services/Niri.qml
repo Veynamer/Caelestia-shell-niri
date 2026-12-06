@@ -48,7 +48,41 @@ Singleton {
         NiriIpc.closeWindow(window?.id ?? "");
     }
 
+    function moveWindowToWorkspace(windowId: string, workspaceId: string, follow = true): void {
+        if (windowId && workspaceId)
+            NiriIpc.moveWindowToWorkspace(windowId, workspaceId, follow);
+    }
+
     function toggleFloating(window: var): void {
         NiriIpc.toggleFloating(window?.id ?? "");
+    }
+
+    function setMonitorsPowered(powered: bool): void {
+        if (powered)
+            NiriIpc.powerOnMonitors();
+        else
+            NiriIpc.powerOffMonitors();
+    }
+
+    function switchKeyboardLayout(index: int): void {
+        if (index >= 0 && index < keyboardLayouts.length)
+            NiriIpc.switchLayout(String(index));
+    }
+
+    function toggleOverview(): void {
+        if (connected)
+            NiriIpc.toggleOverview();
+    }
+
+    function windowAction(action: string, windowId: string): void {
+        if (!connected || !windowId || !windows.some(w => w.id === windowId))
+            return;
+        switch (action) {
+        case "fullscreen": NiriIpc.toggleFullscreen(windowId); break;
+        case "windowedFullscreen": NiriIpc.toggleWindowedFullscreen(windowId); break;
+        case "center": NiriIpc.centerWindow(windowId); break;
+        case "screenshot": NiriIpc.screenshotWindow(windowId); break;
+        case "shortcuts": NiriIpc.toggleKeyboardShortcutsInhibit(windowId); break;
+        }
     }
 }
