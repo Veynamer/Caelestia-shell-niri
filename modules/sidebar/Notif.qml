@@ -5,6 +5,7 @@ import QtQuick.Layouts
 import Caelestia.Config
 import Caelestia.I18n
 import qs.components
+import qs.components.widgets
 import qs.services
 
 StyledRect {
@@ -136,13 +137,25 @@ StyledRect {
 
             Layout.fillWidth: true
             textFormat: Text.MarkdownText
-            text: String(root.modelData?.body ?? "").replace(/(.)\n(?!\n)/g, "$1\n\n") || Tr.tr("No body here! :/")
+            text: String(root.modelData?.body ?? "").replace(/(.)\n(?!\n)/g, "$1\n\n") || (root.modelData?.isScreenshot && root.modelData?.image ? "" : Tr.tr("No body here! :/"))
+            visible: text.length > 0
             color: root.modelData?.urgency === "critical" ? Colours.palette.m3secondary : Colours.palette.m3outline
             wrapMode: Text.WordWrap
 
             onLinkActivated: link => {
                 Qt.openUrlExternally(link);
                 root.screenState.sidebar = false;
+            }
+        }
+
+        Loader {
+            Layout.fillWidth: true
+            active: !!root.modelData?.image && root.modelData.isScreenshot
+            visible: active
+            asynchronous: true
+
+            sourceComponent: NotificationImage {
+                source: root.modelData.image
             }
         }
 

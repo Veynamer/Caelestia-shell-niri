@@ -9,6 +9,7 @@ import Caelestia.Config
 import qs.components
 import qs.components.controls
 import qs.components.effects
+import qs.components.widgets
 import qs.services
 import qs.utils
 
@@ -17,9 +18,19 @@ StyledRect {
 
     required property NotifData modelData
     readonly property bool hasImage: modelData.image.length > 0
+    readonly property bool hasPreview: hasImage && modelData.isScreenshot
+    readonly property bool hasThumbnail: hasImage && !modelData.isScreenshot
     readonly property bool hasAppIcon: modelData.appIcon.length > 0
     readonly property int bodyTextFormat: /[<*_`#\[\]]/.test(modelData.body) ? Text.MarkdownText : Text.PlainText
-    readonly property int nonAnimHeight: summary.implicitHeight + (root.expanded ? Tokens.spacing.extraSmall * 2 + appName.height + body.height + actions.height + actions.anchors.topMargin : bodyPreview.height) + inner.anchors.margins * 2
+    readonly property real headerHeight: Math.max(image.height, summary.implicitHeight + (root.expanded ? Tokens.spacing.extraSmall * 2 + appName.height + body.height : bodyPreview.height))
+    readonly property int nonAnimHeight: {
+        if (!hasPreview)
+            return summary.implicitHeight + (expanded ? Tokens.spacing.extraSmall * 2 + appName.height + body.height + actions.height + actions.anchors.topMargin : bodyPreview.height) + inner.anchors.margins * 2;
+
+        const previewHeight = imagePreview.implicitHeight;
+        return headerHeight + previewHeight + (previewHeight > 0 ? Tokens.spacing.medium : 0)
+            + (expanded ? actions.height + actions.anchors.topMargin : 0) + inner.anchors.margins * 2;
+    }
     property bool expanded: Config.notifs.openExpanded
 
     color: root.modelData.urgency === NotificationUrgency.Critical ? Colours.palette.m3secondaryContainer : Colours.tPalette.m3surfaceContainer
@@ -106,24 +117,20 @@ StyledRect {
             Loader {
                 id: image
 
+                active: root.hasThumbnail
                 asynchronous: true
-                active: root.hasImage
-
                 anchors.left: parent.left
                 anchors.top: parent.top
                 width: TokenConfig.sizes.notifs.image
                 height: TokenConfig.sizes.notifs.image
-                visible: root.hasImage || root.hasAppIcon
 
                 sourceComponent: ClipRect {
                     radius: Tokens.rounding.full
                     color: root.modelData.urgency === NotificationUrgency.Critical ? Colours.palette.m3error : root.modelData.urgency === NotificationUrgency.Low ? Colours.layer(Colours.palette.m3surfaceContainerHighest, 2) : Colours.palette.m3secondaryContainer
-                    implicitWidth: TokenConfig.sizes.notifs.image
-                    implicitHeight: TokenConfig.sizes.notifs.image
 
                     Image {
                         anchors.fill: parent
-                        source: Qt.resolvedUrl(root.modelData.image)
+                        source: Icons.iconSource(root.modelData.image)
                         fillMode: Image.PreserveAspectCrop
                         sourceSize: {
                             const size = TokenConfig.sizes.notifs.image * ((QsWindow.window as QsWindow)?.devicePixelRatio ?? 1);
@@ -139,18 +146,18 @@ StyledRect {
                 id: appIcon
 
                 asynchronous: true
-                active: root.hasAppIcon || !root.hasImage
+                active: root.hasAppIcon || !root.hasThumbnail
 
-                anchors.horizontalCenter: root.hasImage ? undefined : image.horizontalCenter
-                anchors.verticalCenter: root.hasImage ? undefined : image.verticalCenter
-                anchors.right: root.hasImage ? image.right : undefined
-                anchors.bottom: root.hasImage ? image.bottom : undefined
+                anchors.horizontalCenter: root.hasThumbnail ? undefined : image.horizontalCenter
+                anchors.verticalCenter: root.hasThumbnail ? undefined : image.verticalCenter
+                anchors.right: root.hasThumbnail ? image.right : undefined
+                anchors.bottom: root.hasThumbnail ? image.bottom : undefined
 
                 sourceComponent: StyledRect {
                     radius: Tokens.rounding.full
                     color: root.modelData.urgency === NotificationUrgency.Critical ? Colours.palette.m3error : root.modelData.urgency === NotificationUrgency.Low ? Colours.layer(Colours.palette.m3surfaceContainerHighest, 2) : Colours.palette.m3secondaryContainer
-                    implicitWidth: root.hasImage ? Tokens.sizes.notifs.badge : TokenConfig.sizes.notifs.image
-                    implicitHeight: root.hasImage ? Tokens.sizes.notifs.badge : TokenConfig.sizes.notifs.image
+                    implicitWidth: root.hasThumbnail ? Tokens.sizes.notifs.badge : TokenConfig.sizes.notifs.image
+                    implicitHeight: root.hasThumbnail ? Tokens.sizes.notifs.badge : TokenConfig.sizes.notifs.image
 
                     Loader {
                         id: icon
@@ -165,7 +172,7 @@ StyledRect {
 
                         sourceComponent: ColouredIcon {
                             anchors.fill: parent
-                            source: Quickshell.iconPath(root.modelData.appIcon)
+                            source: Icons.iconSource(root.modelData.appIcon)
                             colour: root.modelData.urgency === NotificationUrgency.Critical ? Colours.palette.m3onError : root.modelData.urgency === NotificationUrgency.Low ? Colours.palette.m3onSurface : Colours.palette.m3onSecondaryContainer
                             layer.enabled: root.modelData.appIcon.endsWith("symbolic")
                         }
@@ -447,12 +454,26 @@ StyledRect {
                 }
             }
 
+            Loader {
+                id: imagePreview
+
+                active: root.hasPreview
+                asynchronous: true
+                anchors.left: parent.left
+                anchors.right: parent.right
+                y: root.headerHeight + Tokens.spacing.medium
+
+                sourceComponent: NotificationImage {
+                    source: root.modelData.image
+                }
+            }
+
             ButtonRow {
                 id: actions
 
                 anchors.left: body.left
                 anchors.right: body.right
-                anchors.top: body.bottom
+                anchors.top: root.hasPreview && imagePreview.implicitHeight > 0 ? imagePreview.bottom : body.bottom
                 anchors.topMargin: Tokens.spacing.small
 
                 spacing: Tokens.spacing.extraSmall

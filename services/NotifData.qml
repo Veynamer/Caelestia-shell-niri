@@ -47,6 +47,18 @@ QtObject {
     property string appName
     property string image
     property var hints // Hints are not persisted across restarts
+    readonly property bool isScreenshot: {
+        const app = appName.toLowerCase().trim();
+        const desktop = String(hints?.["desktop-entry"] ?? "").toLowerCase();
+        const category = String(hints?.category ?? "").toLowerCase();
+        // image-path/image-data also carry chat avatars. Only known capture
+        // senders opt into the large image layout; message titles do not.
+        if (app.includes("telegram") || desktop.includes("telegram") || category === "im" || category.startsWith("im."))
+            return false;
+        const captureApp = /^(?:org\.(?:kde|gnome|flameshot)\.)?(?:spectacle|flameshot|screenshot|gnome-screenshot|ksnip|grim|grimshot)$/;
+        return captureApp.test(app) || captureApp.test(desktop)
+            || ((app === "caelestia-cli" || app === "caelestia" || app === "niri") && /^screenshot\b/i.test(summary));
+    }
     property real expireTimeout: GlobalConfig.notifs.defaultExpireTimeout
     property int urgency: NotificationUrgency.Normal
     property bool resident
@@ -72,18 +84,23 @@ QtObject {
 
         // qmllint disable uncreatable-type
         PanelWindow {
+            id: cacheWindow
             // qmllint enable uncreatable-type
-            implicitWidth: TokenConfig.sizes.notifs.image
-            implicitHeight: TokenConfig.sizes.notifs.image
+            readonly property real imageRatio: cacheImage.implicitWidth / Math.max(1, cacheImage.implicitHeight)
+            implicitWidth: notif.isScreenshot ? Math.max(1, Math.floor(Math.min(960, 640 * imageRatio, cacheImage.implicitWidth) / devicePixelRatio)) : TokenConfig.sizes.notifs.image
+            implicitHeight: notif.isScreenshot ? Math.max(1, Math.floor(implicitWidth / Math.max(0.001, imageRatio))) : TokenConfig.sizes.notifs.image
             color: "transparent"
             mask: Region {}
 
             Image {
+                id: cacheImage
+                property bool saving
+
                 function tryCache(): void {
-                    if (status !== Image.Ready || width != TokenConfig.sizes.notifs.image || height != TokenConfig.sizes.notifs.image)
+                    if (saving || status !== Image.Ready || width !== cacheWindow.implicitWidth || height !== cacheWindow.implicitHeight || width <= 0 || height <= 0)
                         return;
 
-                    const cacheKey = notif.appName + notif.summary + notif.notificationId + notif.image;
+                    const cacheKey = (notif.isScreenshot ? "preview-v2:" : "") + notif.appName + notif.summary + notif.notificationId + notif.image;
                     let h1 = 0xdeadbeef, h2 = 0x41c6ce57, ch;
                     for (let i = 0; i < cacheKey.length; i++) {
                         ch = cacheKey.charCodeAt(i);
@@ -97,20 +114,37 @@ QtObject {
                     const hash = (h2 >>> 0).toString(16).padStart(8, 0) + (h1 >>> 0).toString(16).padStart(8, 0);
 
                     const cache = `${Paths.notifimagecache}/${hash}.png`;
-                    CUtils.saveItem(this, Qt.resolvedUrl(cache), () => {
+                    const requestedSource = String(Icons.iconSource(notif.image));
+                    saving = true;
+                    CUtils.saveItem(this, CUtils.localFileUrl(cache), () => {
+                        if (String(Icons.iconSource(notif.image)) !== requestedSource) {
+                            cacheImage.saving = false;
+                            cacheImage.tryCache();
+                            return;
+                        }
                         notif.image = cache;
                         notif.dummyImageLoader.active = false;
+                    }, () => {
+                        saving = false;
                     });
                 }
 
                 anchors.fill: parent
-                source: Qt.resolvedUrl(notif.image)
-                fillMode: Image.PreserveAspectCrop
+                source: notif.image ? Icons.iconSource(notif.image) : ""
+                // Bound decoding independently of the small app-icon token.
+                sourceSize: notif.isScreenshot ? Qt.size(960, 640) : Qt.size(width * cacheWindow.devicePixelRatio, height * cacheWindow.devicePixelRatio)
+                fillMode: notif.isScreenshot ? Image.PreserveAspectFit : Image.PreserveAspectCrop
                 cache: false
                 asynchronous: true
                 opacity: 0
 
-                onStatusChanged: tryCache()
+                onSourceChanged: saving = false
+                onStatusChanged: {
+                    if (status === Image.Error)
+                        notif.dummyImageLoader.active = false;
+                    else
+                        tryCache();
+                }
                 onWidthChanged: tryCache()
                 onHeightChanged: tryCache()
             }
@@ -123,7 +157,10 @@ QtObject {
         }
 
         function onSummaryChanged(): void {
+            const screenshot = notif.isScreenshot;
             notif.summary = notif.notification.summary;
+            if (screenshot !== notif.isScreenshot)
+                notif.refreshImage();
         }
 
         function onBodyChanged(): void {
@@ -131,16 +168,18 @@ QtObject {
         }
 
         function onAppIconChanged(): void {
-            notif.appIcon = notif.notification.appIcon;
+            notif.refreshImage();
         }
 
         function onAppNameChanged(): void {
+            const screenshot = notif.isScreenshot;
             notif.appName = notif.notification.appName;
+            if (screenshot !== notif.isScreenshot)
+                notif.refreshImage();
         }
 
         function onImageChanged(): void {
-            notif.image = notif.notification.image;
-            notif.maybeTriggerDummyImageLoader();
+            notif.refreshImage();
         }
 
         function onExpireTimeoutChanged(): void {
@@ -195,8 +234,23 @@ QtObject {
     }
 
     function maybeTriggerDummyImageLoader(): void {
-        if (image && !image.startsWith("image://icon/") && !image.startsWith(Paths.notifimagecache))
+        if (image && !image.startsWith("image://icon/") && !image.startsWith(Paths.notifimagecache)
+            && !image.startsWith(CUtils.localFileUrl(Paths.notifimagecache).toString() + "/"))
             dummyImageLoader.active = true;
+    }
+
+    function refreshImage(): void {
+        const sourceImage = notification ? notification.image : image;
+        const sourceIcon = notification ? notification.appIcon : appIcon;
+        // Native niri sends the captured file in app_icon, whereas
+        // caelestia-cli uses image-path. Neither is a chat avatar.
+        const screenshotIcon = isScreenshot && !sourceImage
+            && (sourceIcon.startsWith("/") || sourceIcon.startsWith("file:"));
+        appIcon = screenshotIcon ? "" : sourceIcon;
+        const nextImage = sourceImage ? Icons.iconSource(sourceImage) : screenshotIcon ? Icons.iconSource(sourceIcon) : "";
+        if (String(Icons.iconSource(image)) !== String(nextImage))
+            image = nextImage;
+        maybeTriggerDummyImageLoader();
     }
 
     function lock(item: Item): void {
@@ -219,15 +273,17 @@ QtObject {
     }
 
     Component.onCompleted: {
-        if (!notification)
+        if (!notification) {
+            refreshImage();
             return;
+        }
 
         notificationId = notification.id;
         summary = notification.summary;
         body = notification.body;
         appIcon = notification.appIcon;
         appName = notification.appName;
-        image = notification.image;
+        image = notification.image ? Icons.iconSource(notification.image) : "";
         maybeTriggerDummyImageLoader();
         expireTimeout = notification.expireTimeout;
         hints = notification.hints;
@@ -240,5 +296,6 @@ QtObject {
                     text: a.text,
                     invoke: () => a.invoke()
                 }));
+        refreshImage();
     }
 }
