@@ -8,6 +8,7 @@ import Caelestia.Config
 import Caelestia.I18n
 import qs.components
 import qs.components.filedialog
+import qs.services
 
 Item {
     id: root
@@ -40,6 +41,12 @@ Item {
                 iconName: "cloud",
                 text: Tr.tr("Weather"),
                 enabled: Config.dashboard.showWeather
+            },
+            {
+                component: niriComponent,
+                iconName: "view_carousel",
+                text: "Niri",
+                enabled: Compositor.usingNiri
             }
         ];
         return allTabs.filter(tab => tab.enabled);
@@ -184,6 +191,14 @@ Item {
                 id: weatherComponent
 
                 WeatherTab {}
+            }
+
+            Component {
+                id: niriComponent
+
+                NiriThing {
+                    screenState: root.screenState
+                }
             }
 
             Behavior on contentX {

@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Templates
 import Quickshell
 import Caelestia.Config
 import qs.components
@@ -20,35 +19,39 @@ Item {
 
     implicitHeight: bar.implicitHeight + bar.anchors.topMargin + indicator.implicitHeight + indicator.anchors.topMargin + separator.implicitHeight
 
-    TabBar {
+    RowLayout {
         id: bar
+
+        readonly property int count: tabRepeater.count
+        readonly property Item currentItem: {
+            const revision = tabRepeater.itemRevision;
+            return tabRepeater.itemAt(root.screenState.dashboardTab);
+        }
 
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.topMargin: Tokens.sizes.dashboard.tabIndicatorSpacing
 
-        currentIndex: root.screenState.dashboardTab
-        onCurrentIndexChanged: root.screenState.dashboardTab = currentIndex
-
-        implicitHeight: contentHeight
-        background: null
-        contentItem: RowLayout {
-            spacing: 0
-
-            Repeater {
-                model: bar.contentModel
-            }
-        }
+        spacing: 0
 
         Repeater {
+            id: tabRepeater
+
+            property int itemRevision
+
+            onItemAdded: itemRevision++
+            onItemRemoved: itemRevision++
+
             model: ScriptModel {
                 values: root.tabs
             }
 
             delegate: Tab {
+                required property int index
                 required property var modelData
 
+                tabIndex: index
                 iconName: modelData.iconName
                 text: modelData.text
             }
@@ -72,9 +75,7 @@ Item {
 
         x: {
             const tab = bar.currentItem;
-            const width = (root.nonAnimWidth - bar.spacing * (bar.count - 1)) / bar.count;
-            const tabWidth = tab?.implicitWidth ?? width;
-            return width * bar.currentIndex + (width - tabWidth) / 2;
+            return tab ? tab.x + (tab.width - tab.implicitWidth) / 2 : 0;
         }
 
         clip: true
@@ -109,20 +110,23 @@ Item {
         color: Colours.palette.m3outlineVariant
     }
 
-    component Tab: TabButton {
+    component Tab: Item {
         id: tab
 
+        required property int tabIndex
         required property string iconName
-        readonly property bool current: TabBar.tabBar.currentItem === this
+        required property string text
+        readonly property bool current: root.screenState.dashboardTab === tabIndex
 
         Layout.fillWidth: true
         Layout.preferredWidth: 1 // Uniform width across all tabs
-        implicitWidth: implicitContentWidth
-        implicitHeight: implicitContentHeight
-        background: null
+        implicitWidth: mouse.implicitWidth
+        implicitHeight: mouse.implicitHeight
 
-        contentItem: CustomMouseArea {
+        CustomMouseArea {
             id: mouse
+
+            anchors.fill: parent
 
             function onWheel(event: WheelEvent): void {
                 if (event.angleDelta.y < 0)
@@ -137,7 +141,7 @@ Item {
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
 
-            onPressed: root.screenState.dashboardTab = tab.TabBar.index
+            onPressed: root.screenState.dashboardTab = tab.tabIndex
 
             StateLayer {
                 id: stateLayer
@@ -150,7 +154,7 @@ Item {
 
                 radius: Tokens.rounding.medium
                 color: tab.current ? Colours.palette.m3primary : Colours.palette.m3onSurface
-                onClicked: root.screenState.dashboardTab = tab.TabBar.index
+                onClicked: root.screenState.dashboardTab = tab.tabIndex
             }
 
             MaterialIcon {
