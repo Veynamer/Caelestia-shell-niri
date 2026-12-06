@@ -72,6 +72,16 @@ Column {
         command: Config.session.commands.hibernate
 
         KeyNavigation.up: shutdown
+        KeyNavigation.down: suspend
+    }
+
+    SessionButton {
+        id: suspend
+
+        icon: "bedtime"
+        command: ["suspend"]
+
+        KeyNavigation.up: hibernate
         KeyNavigation.down: reboot
     }
 
@@ -81,7 +91,7 @@ Column {
         icon: Config.session.icons.reboot
         command: Config.session.commands.reboot
 
-        KeyNavigation.up: hibernate
+        KeyNavigation.up: suspend
     }
 
     component SessionButton: IconButton {
