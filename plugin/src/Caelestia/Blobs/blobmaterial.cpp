@@ -1,13 +1,14 @@
 #include "blobmaterial.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace caelestia::shell::blobs {
 
 using Qt::StringLiterals::operator""_s;
 
-static_assert(sizeof(decltype(BlobRectData::excludeMask)) == sizeof(float),
-    "BlobMaterial packs excludeMask into a float slot via memcpy");
+static_assert(k_maxRects <= 24, "Every exclude mask must be exactly representable as a float");
 
 QSGMaterialType* BlobMaterial::type() const {
     static QSGMaterialType s_type;
@@ -36,7 +37,7 @@ bool BlobMaterialShader::updateUniformData(RenderState& state, QSGMaterial* newM
     Q_UNUSED(oldMaterial);
     auto* mat = static_cast<BlobMaterial*>(newMaterial);
     QByteArray* buf = state.uniformData();
-    Q_ASSERT(buf->size() >= 1440);
+    Q_ASSERT(buf->size() >= 1696);
 
     if (state.isMatrixDirty()) {
         const QMatrix4x4 m = state.combinedMatrix();
@@ -77,7 +78,8 @@ bool BlobMaterialShader::updateUniformData(RenderState& state, QSGMaterial* newM
     // Inverted radius (offset 116)
     memcpy(buf->data() + 116, &mat->m_invertedRadius, 4);
 
-    // Padding at 120-127 (skip)
+    // hasSinks at 120 is set after preparing the per-rect limits below.
+    // Padding at 124-127 (skip).
 
     // Inverted outer (offset 128, 16 bytes)
     memcpy(buf->data() + 128, mat->m_invertedOuter, 16);
@@ -85,23 +87,55 @@ bool BlobMaterialShader::updateUniformData(RenderState& state, QSGMaterial* newM
     // Inverted inner (offset 144, 16 bytes)
     memcpy(buf->data() + 144, mat->m_invertedInner, 16);
 
-    // Rect data (offset 160, each rect = 5 vec4s = 80 bytes)
+    // Border distances depend on panel geometry, not on the fragment position.
+    // Compute them once per material update instead of for every shaded pixel.
+    const float innerTop = mat->m_invertedInner[1] - mat->m_invertedInner[3];
+    const float innerBot = mat->m_invertedInner[1] + mat->m_invertedInner[3];
+    const float innerLeft = mat->m_invertedInner[0] - mat->m_invertedInner[2];
+    const float innerRight = mat->m_invertedInner[0] + mat->m_invertedInner[2];
+    const float outerTop = mat->m_invertedOuter[1] - mat->m_invertedOuter[3];
+    const float outerBot = mat->m_invertedOuter[1] + mat->m_invertedOuter[3];
+    const float outerLeft = mat->m_invertedOuter[0] - mat->m_invertedOuter[2];
+    const float outerRight = mat->m_invertedOuter[0] + mat->m_invertedOuter[2];
+    // Keep the circular smin gap-closing offset used by the fragment shader.
+    const float preOff = mat->m_smoothFactor * (2.0f - std::sqrt(2.0f)) * 0.5f;
+    const auto penetration = [](float value, float limit) {
+        return std::min(std::max(value, 0.0f), limit);
+    };
+
+    // Rect data (offset 160, each rect = 6 vec4s = 96 bytes)
     const int count = qMin(mat->m_rectCount, k_maxRects);
+    int hasSinks = 0;
     for (int i = 0; i < count; ++i) {
         const auto& r = mat->m_rects[i];
-        const int base = 160 + i * 80;
-        // Pack excludeMask into props.x via bit-cast (read in shader with floatBitsToInt)
-        float maskAsFloat;
-        memcpy(&maskAsFloat, &r.excludeMask, sizeof(float));
+        const int base = 160 + i * 96;
+        // GLSL 1.20 has no integer bit operations. All 16 mask bits fit exactly
+        // in a float, so the shader can test them with arithmetic instead.
+        const float maskAsFloat = static_cast<float>(r.excludeMask);
         const float d0[4] = { r.cx, r.cy, r.hw, r.hh };
         const float d1[4] = { maskAsFloat, r.offsetX, r.offsetY, r.minEig };
-        const float d3[4] = { r.screenHalfX, r.screenHalfY, 0.0f, 0.0f };
+        const float cx = r.cx + r.offsetX;
+        const float cy = r.cy + r.offsetY;
+        const float sinks[4] = {
+            penetration(innerTop - (cy + r.screenHalfY) - preOff, innerTop - outerTop),
+            penetration((cy - r.screenHalfY) - innerBot - preOff, outerBot - innerBot),
+            penetration(innerLeft - (cx + r.screenHalfX) - preOff, innerLeft - outerLeft),
+            penetration((cx - r.screenHalfX) - innerRight - preOff, outerRight - innerRight),
+        };
+        const bool affectsBorder = std::ranges::any_of(sinks, [](float value) {
+            return value > 0.0f;
+        });
+        hasSinks |= affectsBorder ? 1 : 0;
+        const float d3[4] = { r.screenHalfX, r.screenHalfY, 1.0f / static_cast<float>(1u << i),
+            affectsBorder ? 1.0f : 0.0f };
         memcpy(buf->data() + base, d0, 16);
         memcpy(buf->data() + base + 16, d1, 16);
         memcpy(buf->data() + base + 32, r.invDeform, 16);
         memcpy(buf->data() + base + 48, d3, 16);
         memcpy(buf->data() + base + 64, r.radius, 16);
+        memcpy(buf->data() + base + 80, sinks, 16);
     }
+    memcpy(buf->data() + 120, &hasSinks, 4);
 
     return true;
 }

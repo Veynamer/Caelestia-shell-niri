@@ -16,9 +16,10 @@ layout(std140, binding = 0) uniform buf {
     vec4 color;
     int hasInverted;
     float invertedRadius;
+    int hasSinks;
     vec4 invertedOuter;
     vec4 invertedInner;
-    vec4 rectData[80];
+    vec4 rectData[96];
 };
 
 float sdRoundedBox(vec2 p, vec2 center, vec2 halfSize, float radius) {
@@ -74,11 +75,11 @@ void main() {
     float minDist = 1e10;
 
     for (int i = 0; i < rectCount; i++) {
-        vec4 rect = rectData[i * 5];         // cx, cy, hw, hh
-        vec4 props = rectData[i * 5 + 1];    // excludeMask(int bits), offsetX, offsetY, minEig
-        vec4 invDm = rectData[i * 5 + 2];    // inverse deform matrix
-        vec4 sh = rectData[i * 5 + 3];       // screenHalfX, screenHalfY, 0, 0
-        vec4 radii = rectData[i * 5 + 4];    // effective per-corner radii (tr, br, bl, tl)
+        vec4 rect = rectData[i * 6];         // cx, cy, hw, hh
+        vec4 props = rectData[i * 6 + 1];    // excludeMask(numeric float), offsetX, offsetY, minEig
+        vec4 invDm = rectData[i * 6 + 2];    // inverse deform matrix
+        vec4 sh = rectData[i * 6 + 3];       // screenHalfX, screenHalfY, inverse mask bit, affectsBorder
+        vec4 radii = rectData[i * 6 + 4];    // effective per-corner radii (tr, br, bl, tl)
 
         // Offset center for asymmetric deformation
         vec2 center = rect.xy + props.yz;
@@ -161,11 +162,11 @@ void main() {
     for (int i = 0; i < rectCount; i++) {
         if (dArr[i] >= 1e9)
             continue;
-        int excludeMask = floatBitsToInt(rectData[i * 5 + 1].x);
+        float excludeMask = rectData[i * 6 + 1].x;
         for (int j = i + 1; j < rectCount; j++) {
             if (dArr[j] >= 1e9)
                 continue;
-            if ((excludeMask & (1 << j)) != 0)
+            if (mod(floor(excludeMask * rectData[j * 6 + 3].z), 2.0) >= 1.0)
                 continue;
             // Circular smin deviates from min only where BOTH dArr are < smoothFactor.
             if (max(dArr[i], dArr[j]) >= smoothFactor)
@@ -189,33 +190,18 @@ void main() {
         float outerRight = invertedOuter.x + invertedOuter.z;
 
         float sinkValue = 0.0;
-        for (int i = 0; i < rectCount; i++) {
-            vec4 rect = rectData[i * 5];
-            vec4 sinkProps = rectData[i * 5 + 1];
-            vec2 sinkSh = rectData[i * 5 + 3].xy;
+        for (int i = 0; hasSinks != 0 && i < rectCount; i++) {
+            if (rectData[i * 6 + 3].w == 0.0)
+                continue;
+            vec4 rect = rectData[i * 6];
+            vec4 sinkProps = rectData[i * 6 + 1];
+            vec2 sinkSh = rectData[i * 6 + 3].xy;
 
             // Screen-space center (with offset) and pre-computed AABB half-extents
             vec2 ctr = rect.xy + sinkProps.yz;
 
-            // Sink onset / residual overlap: how far a rect must penetrate the border before
-            // the inner wall recedes to form its pocket. Too low and the wall recedes faster
-            // than the junction can stay convex, denting the inner edge inward near the rect's
-            // (squared) corners; too high and the rect nestles too deep before the wall yields.
-            // Tuned between the old cubic blend depth (k/6, too shallow) and the circular blend
-            // depth ((sqrt2-1)k): half the circular smin gap-closing distance, (2-sqrt2)k/2.
-            float preOff = smoothFactor * (2.0 - sqrt(2.0)) * 0.5;
-
-            // Top border: track rect's BOTTOM edge, only within border thickness
-            float topPen = clamp(innerTop - (ctr.y + sinkSh.y) - preOff, 0.0, innerTop - outerTop);
-
-            // Bottom border: track rect's TOP edge
-            float botPen = clamp((ctr.y - sinkSh.y) - innerBot - preOff, 0.0, outerBot - innerBot);
-
-            // Left border: track rect's RIGHT edge
-            float leftPen = clamp(innerLeft - (ctr.x + sinkSh.x) - preOff, 0.0, innerLeft - outerLeft);
-
-            // Right border: track rect's LEFT edge
-            float rightPen = clamp((ctr.x - sinkSh.x) - innerRight - preOff, 0.0, outerRight - innerRight);
+            // Geometry-only penetration limits are prepared once on the CPU.
+            vec4 sinks = rectData[i * 6 + 5]; // top, bottom, left, right
 
             // Lateral distance from pixel to rect's extent along each edge
             float hLat = max(abs(pixel.x - ctr.x) - sinkSh.x, 0.0);
@@ -229,10 +215,10 @@ void main() {
 
             float s = smoothFactor * 2.0;
             float sink = max(
-                max(topPen * smoothstep(s, 0.0, hLat) * topZone,
-                    botPen * smoothstep(s, 0.0, hLat) * botZone),
-                max(leftPen * smoothstep(s, 0.0, vLat) * leftZone,
-                    rightPen * smoothstep(s, 0.0, vLat) * rightZone)
+                max(sinks.x * smoothstep(s, 0.0, hLat) * topZone,
+                    sinks.y * smoothstep(s, 0.0, hLat) * botZone),
+                max(sinks.z * smoothstep(s, 0.0, vLat) * leftZone,
+                    sinks.w * smoothstep(s, 0.0, vLat) * rightZone)
             );
             sinkValue = max(sinkValue, sink);
         }
