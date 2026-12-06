@@ -15,6 +15,16 @@ Item {
 
     required property ScreenState screenState
     required property FileDialog facePicker
+    property bool loadingEnabled: true
+
+    readonly property bool currentReady: dashboardTabs.length === 0 || (view.currentItem as Loader)?.status === Loader.Ready
+    property bool ready
+
+    onCurrentReadyChanged: {
+        if (currentReady)
+            ready = true;
+    }
+    Component.onCompleted: ready = currentReady
 
     readonly property var dashboardTabs: {
         const allTabs = [
@@ -89,16 +99,32 @@ Item {
 
             readonly property int currentIndex: Math.min(root.screenState.dashboardTab, repeater.count - 1)
             readonly property Item currentItem: {
-                CUtils.dependency(repeater.count); // Trigger update on count change
+                // Asynchronous delegates can arrive after count has already changed.
+                CUtils.dependency(repeater.count + repeater.itemRevision);
                 return repeater.itemAt(currentIndex);
+            }
+            readonly property real readyWidth: currentItem?.status === Loader.Ready ? currentItem.implicitWidth : 0
+            readonly property real readyHeight: currentItem?.status === Loader.Ready ? currentItem.implicitHeight : 0
+            property real previousWidth
+            property real previousHeight
+
+            onReadyWidthChanged: {
+                if (readyWidth > 0)
+                    previousWidth = readyWidth;
+            }
+            onReadyHeightChanged: {
+                if (readyHeight > 0)
+                    previousHeight = readyHeight;
             }
 
             anchors.fill: parent
 
             flickableDirection: Flickable.HorizontalFlick
 
-            implicitWidth: currentItem?.implicitWidth ?? 0
-            implicitHeight: currentItem?.implicitHeight ?? 0
+            // An asynchronous page briefly has no item. Keep the last layout
+            // until it is ready instead of animating the dashboard down to zero.
+            implicitWidth: readyWidth || previousWidth
+            implicitHeight: readyHeight || previousHeight
 
             contentX: currentItem?.x ?? 0
             contentWidth: row.implicitWidth
@@ -131,8 +157,15 @@ Item {
             RowLayout {
                 id: row
 
+                spacing: 0
+
                 Repeater {
                     id: repeater
+
+                    property int itemRevision
+
+                    onItemAdded: itemRevision++
+                    onItemRemoved: itemRevision++
 
                     model: ScriptModel {
                         values: root.dashboardTabs
@@ -149,16 +182,25 @@ Item {
                         required property int index
                         required property var modelData
 
+                        active: false
+                        asynchronous: true
+
                         Layout.alignment: Qt.AlignTop
+                        // Keep inactive pages in fixed slots. Loading a page must not
+                        // change the geometry used to decide which pages are visible.
+                        Layout.preferredWidth: view.width
+                        Layout.minimumWidth: view.width
+                        Layout.maximumWidth: view.width
 
                         sourceComponent: modelData.component
 
                         Component.onCompleted: active = Qt.binding(() => {
                             if (index === view.currentIndex)
                                 return true;
-                            const vx = Math.floor(view.visibleArea.xPosition * view.contentWidth);
-                            const vex = Math.floor(vx + view.visibleArea.widthRatio * view.contentWidth);
-                            return (vx >= x && vx <= x + implicitWidth) || (vex >= x && vex <= x + implicitWidth);
+                            if (view.width <= 0)
+                                return false;
+                            const start = index * view.width;
+                            return start < view.contentX + view.width && start + view.width > view.contentX;
                         })
                     }
                 }
@@ -170,6 +212,7 @@ Item {
                 Dash {
                     screenState: root.screenState
                     facePicker: root.facePicker
+                    loadingEnabled: root.loadingEnabled && root.dashboardTabs[view.currentIndex]?.component === dashComponent
                 }
             }
 

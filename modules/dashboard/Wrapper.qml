@@ -30,7 +30,7 @@ Item {
 
     readonly property real nonAnimHeight: (content.item as Content)?.nonAnimHeight ?? 0
     readonly property bool shouldBeActive: screenState.dashboard && Config.dashboard.enabled
-    property real offsetScale: shouldBeActive ? 0 : 1
+    property real offsetScale: shouldBeActive && content.status === Loader.Ready && (content.item as Content)?.ready ? 0 : 1
 
     visible: offsetScale < 1
     anchors.topMargin: (-implicitHeight - 5) * offsetScale
@@ -49,10 +49,12 @@ Item {
         anchors.bottom: parent.bottom
 
         active: root.shouldBeActive || root.visible
+        asynchronous: true
 
         sourceComponent: Content {
             screenState: root.screenState
             facePicker: root.facePicker
+            loadingEnabled: root.shouldBeActive && root.offsetScale === 0
         }
     }
 }
