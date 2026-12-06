@@ -261,8 +261,20 @@ Singleton {
 
             const hourlyList = [];
             const now = new Date();
+            let lastDay = "";
+            let useLegacyDates = false;
             for (let i = 0; i < json.hourly.time.length; i++) {
-                const time = new Date(json.hourly.time[i].replace("T", " "));
+                const timestamp = json.hourly.time[i];
+                const day = timestamp.slice(0, 10);
+                if (day !== lastDay) {
+                    const noon = new Date(`${day}T12:00:00`).getTime();
+                    // Qt's ISO and legacy parsers resolve DST gaps/folds differently.
+                    // Keep the old behavior near an offset change; check once per day.
+                    useLegacyDates = new Date(noon - 86400000).getTimezoneOffset() !== new Date(noon + 86400000).getTimezoneOffset();
+                    lastDay = day;
+                }
+                // Keep ISO 8601: replacing T selects Qt's much slower legacy date parser.
+                const time = new Date(useLegacyDates ? timestamp.replace("T", " ") : timestamp);
 
                 if (time < now)
                     continue;
