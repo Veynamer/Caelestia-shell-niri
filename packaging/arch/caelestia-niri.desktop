@@ -1,0 +1,7 @@
+[Desktop Entry]
+Name=Caelestia (niri)
+Comment=Caelestia Shell with the native niri configuration
+Exec=/usr/bin/caelestia-niri-session
+TryExec=/usr/bin/caelestia-niri-session
+Type=Application
+DesktopNames=niri

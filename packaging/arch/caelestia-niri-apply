@@ -1,0 +1,2 @@
+#!/bin/sh
+exec python3 /usr/share/caelestia-niri/dots/niri/scripts/native-apply.py "$@"

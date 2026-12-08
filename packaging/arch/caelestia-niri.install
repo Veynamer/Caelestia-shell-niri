@@ -1,0 +1,14 @@
+post_install() {
+    printf '%s\n' \
+        'As your desktop user, run: caelestia-niri-apply --init-theme' \
+        'Existing application configs are kept. Use --overwrite to back up and replace them.' \
+        'Then select "Caelestia (niri)" at login. No running session has been restarted.'
+}
+
+post_upgrade() {
+    printf '%s\n' \
+        'Package-managed shell and niri configuration updated.' \
+        'Personal overrides: ~/.config/caelestia/niri-user.kdl and shell.json.' \
+        'Reapply application dotfiles if wanted: caelestia-niri-apply --overwrite' \
+        'Restart the shell or log in again when convenient.'
+}
