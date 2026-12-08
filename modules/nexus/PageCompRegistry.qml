@@ -98,7 +98,7 @@ QtObject {
             PlaceholderComp {}
         },
         Component {
-            PlaceholderComp {}
+            PluginsPage {}
         },
         Component {
             PowerPage {}
