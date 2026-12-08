@@ -26,21 +26,22 @@ https://github.com/user-attachments/assets/0840f496-575c-4ca6-83a8-87bb01a85c5f
 
 ### Local niri packages (Arch Linux)
 
-For this niri checkout, native pacman packages can include the shell, QML plugins,
-dotfiles for the standard **Niri** login session:
+The separate [caelestia-niri-meta](../caelestia-niri-meta/README.md) repository
+builds the shell, QML plugins, dotfiles and metapackage for the standard Niri
+session. Package recipes and the combined build helper are maintained there;
+CMake here still supports building the shell independently.
+
+From the meta checkout, for a local development build:
 
 ```sh
-python3 packaging/arch/build.py --reuse-build
-sudo pacman -U build-niri/packages/latest/*.pkg.tar.zst
+python3 build.py --local --reuse-build
+sudo pacman -U build/packages/latest/*.pkg.tar.zst
 caelestia-niri-apply --overwrite --init-theme
 ```
 
-The build helper uses disk storage, one job and a memory-limited user scope.
-Application files replaced by `--overwrite` are backed up; personal shell settings
-and all existing niri KDL are retained. Choose the standard Niri session at login;
-Caelestia starts from its niri config. See
-[the native package instructions](packaging/arch/README.md) for dependencies,
-updates and the difference between package-owned configuration and user settings.
+The meta builder uses disk storage, one job and a memory-limited user scope.
+Its default mode (without `--local`) builds exact commits in `sources.lock.json`.
+See the meta README for dependencies, installation and updating personal configs.
 The upstream AUR packages below do not contain this checkout's local changes.
 
 ### Arch Linux
