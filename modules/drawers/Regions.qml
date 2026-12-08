@@ -12,7 +12,7 @@ Region {
     required property Panels panels
     required property var win
 
-    readonly property real borderThickness: win.contentItem.Config.border.thickness
+    readonly property real borderThickness: win.contentItem.Config.border.effectiveThickness
     readonly property real clampedThickness: win.contentItem.Config.border.clampedThickness
 
     x: bar.clampedWidth + win.dragMaskPadding

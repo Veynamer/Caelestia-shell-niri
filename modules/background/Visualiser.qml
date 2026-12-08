@@ -59,7 +59,7 @@ Item {
                     id: bars
 
                     anchors.fill: parent
-                    anchors.margins: Config.border.thickness
+                    anchors.margins: Config.border.effectiveThickness
                     anchors.leftMargin: (ShellState.componentsFor(root.screen)?.bar?.exclusiveZone ?? 0) + Tokens.spacing.small * Config.background.visualiser.spacing
 
                     values: Audio.cava.values

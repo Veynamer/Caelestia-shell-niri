@@ -47,10 +47,10 @@ StyledWindow {
 
     property real fsTransitionProg: hasFullscreen ? 1 : 0
     readonly property real sdfBorderOffset: 2 * fsTransitionProg // SDFs joins are not exact, so offset by 2px to ensure nothing shows
-    readonly property real borderThickness: contentItem.Config.border.thickness * (1 - fsTransitionProg)
+    readonly property real borderThickness: contentItem.Config.border.effectiveThickness * (1 - fsTransitionProg)
     readonly property real borderRounding: (RuntimeState.gameMode && GlobalConfig.utilities.gameMode.options["decoration:rounding"] === 0 ? 0 : contentItem.Config.border.rounding) * (1 - fsTransitionProg)
     readonly property real shadowOpacity: 0.7 * (1 - fsTransitionProg)
-    readonly property real borderLayoutThickness: hasFullscreen ? 0 : contentItem.Config.border.thickness
+    readonly property real borderLayoutThickness: hasFullscreen ? 0 : contentItem.Config.border.effectiveThickness
 
     property color surfaceColour: Colours.tPalette.m3surface
 
@@ -169,15 +169,14 @@ StyledWindow {
             smoothing: root.contentItem.Config.border.smoothing
         }
 
-        BlobInvertedRect {
+        DesktopFrame {
             anchors.fill: parent
-            anchors.margins: -50 // Make border thicker to smooth out bulge from closed drawers
             group: blobGroup
+            frameEnabled: root.contentItem.Config.border.enabled
+            barWidth: bar.implicitWidth
+            thickness: root.borderThickness
             radius: root.borderRounding
-            borderLeft: bar.implicitWidth - anchors.margins - root.sdfBorderOffset
-            borderRight: root.borderThickness - anchors.margins - root.sdfBorderOffset
-            borderTop: root.borderThickness - anchors.margins - root.sdfBorderOffset
-            borderBottom: root.borderThickness - anchors.margins - root.sdfBorderOffset
+            sdfOffset: root.sdfBorderOffset
         }
 
         PanelBg {

@@ -16,7 +16,7 @@ Column {
     required property ScreenState screenState
 
     padding: Tokens.padding.large
-    rightPadding: CUtils.clamp(padding - Config.border.thickness, 0, padding)
+    rightPadding: CUtils.clamp(padding - Config.border.effectiveThickness, 0, padding)
     spacing: Tokens.spacing.large
 
     SessionButton {

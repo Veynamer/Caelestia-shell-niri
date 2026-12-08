@@ -26,7 +26,7 @@ Item {
     }
     readonly property bool showUtils: screenState.utilities && Config.utilities.enabled && !(screenState.session && Config.session.enabled)
     readonly property bool shouldBeActive: screenState.sidebar || showUtils
-    readonly property real totalPadding: content.anchors.margins + CUtils.clamp(content.anchors.margins - Config.border.thickness, 0, content.anchors.margins)
+    readonly property real totalPadding: content.anchors.margins + CUtils.clamp(content.anchors.margins - Config.border.effectiveThickness, 0, content.anchors.margins)
     readonly property real nonAnimHeight: ((content.item as Content)?.nonAnimHeight ?? 0) + totalPadding
     property real offsetScale: shouldBeActive ? 0 : 1
     property real utilLerp: showUtils ? 0 : 1

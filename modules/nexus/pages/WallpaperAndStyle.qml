@@ -137,6 +137,16 @@ PageBase {
             onToggled: Colours.setMode(checked ? "dark" : "light")
         }
 
+        ToggleRow {
+            first: true
+            last: true
+            text: Tr.tr("Desktop border")
+            objectName: "desktopBorderControl"
+            subtext: Tr.tr("Frame the desktop; when disabled, only the bar keeps its curved ends")
+            checked: Config.border.enabled
+            onToggled: GlobalConfig.border.enabled = checked
+        }
+
         StepperRow {
             objectName: "interfaceScaleSelector"
             first: true
