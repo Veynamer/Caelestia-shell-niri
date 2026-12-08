@@ -30,9 +30,10 @@ Scope {
         if (!action)
             return;
 
-        if (action === "lock")
-            lock.lock.locked = true;
-        else if (action === "unlock")
+        if (action === "lock") {
+            if (PowerSettings.lockEnabled)
+                lock.lock.locked = true;
+        } else if (action === "unlock")
             lock.lock.locked = false;
         else if (typeof action === "string") {
             if (!Compositor.handleIdlePowerAction(action) && Compositor.usingHyprland)
@@ -44,12 +45,13 @@ Scope {
 
     Connections {
         function onAboutToSleep(): void {
-            if (GlobalConfig.general.idle.lockBeforeSleep)
+            if (PowerSettings.lockEnabled && GlobalConfig.general.idle.lockBeforeSleep)
                 root.lock.lock.locked = true;
         }
 
         function onLockRequested(): void {
-            root.lock.lock.locked = true;
+            if (PowerSettings.lockEnabled)
+                root.lock.lock.locked = true;
         }
 
         function onUnlockRequested(): void {

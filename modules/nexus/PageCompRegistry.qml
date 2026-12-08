@@ -100,6 +100,9 @@ QtObject {
         Component {
             PlaceholderComp {}
         },
+        Component {
+            PowerPage {}
+        },
 
         // Shell
         Component {

@@ -57,6 +57,13 @@ QtObject {
             category: "system"
         },
 
+        {
+            label: Tr.tr("Power & locking"),
+            icon: "power_settings_new",
+            description: Tr.tr("Sleep, display timeout, lock screen"),
+            category: "system"
+        },
+
         // Shell
         {
             label: Tr.tr("Panels"),

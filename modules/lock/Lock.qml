@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import qs.services
 import qs.components.misc
 
 Scope {
@@ -45,7 +46,10 @@ Scope {
         // qmllint enable unresolved-type
         name: "lock"
         description: "Lock the current session"
-        onPressed: lock.locked = true
+        onPressed: {
+            if (PowerSettings.lockEnabled)
+                lock.locked = true;
+        }
     }
 
     // qmllint disable unresolved-type
@@ -58,7 +62,8 @@ Scope {
 
     IpcHandler {
         function lock(): void {
-            lock.locked = true;
+            if (PowerSettings.lockEnabled)
+                lock.locked = true;
         }
 
         function unlock(): void {
