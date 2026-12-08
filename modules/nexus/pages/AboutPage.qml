@@ -17,6 +17,7 @@ PageBase {
 
     property string quickshellVersion
     property string cliVersion
+    property string niriVersion
 
     title: Tr.tr("About")
 
@@ -45,6 +46,15 @@ PageBase {
                     const m = text.match(/caelestia-cli\S*\s+(\d+(?:\.\d+)*)/);
                     root.cliVersion = m ? m[1] : "";
                 }
+            }
+        }
+
+        // Installed compositor version, including the build revision.
+        Process {
+            running: Compositor.usingNiri
+            command: ["niri", "--version"]
+            stdout: StdioCollector {
+                onStreamFinished: root.niriVersion = text.trim().replace(/^niri\s+/, "")
             }
         }
 
@@ -136,6 +146,12 @@ PageBase {
         InfoRow {
             label: "Quickshell"
             value: root.quickshellVersion || "…"
+        }
+
+        InfoRow {
+            visible: Compositor.usingNiri
+            label: "niri"
+            value: root.niriVersion || "…"
         }
 
         InfoRow {
