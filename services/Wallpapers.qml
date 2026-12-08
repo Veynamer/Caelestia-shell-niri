@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import Caelestia
 import Caelestia.Config
 import Caelestia.Models
 import qs.services
@@ -14,6 +15,11 @@ Searcher {
     readonly property string currentNamePath: `${Paths.state}/wallpaper/path.txt`
     readonly property list<string> smartArg: GlobalConfig.services.smartScheme ? [] : ["--no-smart"]
     readonly property string fallback: Quickshell.shellPath("assets/wallpaper.webp")
+    readonly property string matugenProvider: Quickshell.env("CAELESTIA_NIRI_DIR")
+        ? `${Quickshell.env("CAELESTIA_NIRI_DIR")}/scripts/matugen-cli.py`
+        : `${Quickshell.env("XDG_CONFIG_HOME") || `${Paths.home}/.config`}/niri/scripts/matugen-cli.py`
+    readonly property list<string> colourCommand: Compositor.usingNiri && CUtils.fileExists(CUtils.localFileUrl(matugenProvider))
+        ? ["python3", matugenProvider] : ["caelestia"]
 
     property bool showPreview: false
     readonly property string current: showPreview ? previewPath : actualCurrent
@@ -30,12 +36,12 @@ Searcher {
     }
 
     function setRandom(): void {
-        Quickshell.execDetached(["caelestia", "wallpaper", "-r", ...smartArg]);
+        Quickshell.execDetached([...root.colourCommand, "wallpaper", "-r", ...smartArg]);
     }
 
     function setWallpaper(path: string): void {
         actualCurrent = path;
-        Quickshell.execDetached(["caelestia", "wallpaper", "-f", path, ...smartArg]);
+        Quickshell.execDetached([...root.colourCommand, "wallpaper", "-f", path, ...smartArg]);
     }
 
     function preview(path: string): void {
@@ -91,7 +97,7 @@ Searcher {
             let wall = text().trim();
             if (!wall) {
                 wall = root.fallback;
-                Quickshell.execDetached(["caelestia", "wallpaper", "-f", root.fallback, ...root.smartArg]);
+                Quickshell.execDetached([...root.colourCommand, "wallpaper", "-f", root.fallback, ...root.smartArg]);
             }
             root.actualCurrent = wall;
             root.previewColourLock = false;
@@ -99,7 +105,7 @@ Searcher {
         onLoadFailed: {
             root.actualCurrent = root.fallback;
             root.previewColourLock = false;
-            Quickshell.execDetached(["caelestia", "wallpaper", "-f", root.fallback, ...root.smartArg]);
+            Quickshell.execDetached([...root.colourCommand, "wallpaper", "-f", root.fallback, ...root.smartArg]);
         }
     }
 
@@ -114,7 +120,7 @@ Searcher {
     Process {
         id: getPreviewColoursProc
 
-        command: ["caelestia", "wallpaper", "-p", root.previewPath, ...root.smartArg]
+        command: [...root.colourCommand, "wallpaper", "-p", root.previewPath, ...root.smartArg]
         stdout: StdioCollector {
             onStreamFinished: {
                 Colours.load(text, true);

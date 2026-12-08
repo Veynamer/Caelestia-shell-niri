@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import Caelestia.Config
+import qs.services
 import qs.utils
 import qs.modules.launcher
 
@@ -82,7 +83,7 @@ Searcher {
 
         function onClicked(list: AppList): void {
             list.screenState.launcher = false;
-            Quickshell.execDetached(["caelestia", "scheme", "set", "-n", name, "-f", flavour]);
+            Quickshell.execDetached([...Wallpapers.colourCommand, "scheme", "set", "-n", name, "-f", flavour]);
         }
     }
 }
