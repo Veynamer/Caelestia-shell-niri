@@ -7,6 +7,7 @@
 #include <qdbuspendingreply.h>
 #include <qdbusreply.h>
 #include <qloggingcategory.h>
+#include <qprocess.h>
 
 #include "core/toaster.hpp"
 #include "util/i18n.hpp"
@@ -94,6 +95,23 @@ bool SessionManager::exec(const QStringList& command) {
 }
 
 void SessionManager::logout() {
+    if (!qEnvironmentVariableIsEmpty("NIRI_SOCKET")) {
+        // Let niri-session finish its graphical-session cleanup and return to
+        // the display manager. Terminating login1 here cuts that cleanup short.
+        auto* process = new QProcess(this);
+        connect(process, &QProcess::errorOccurred, this, [process](QProcess::ProcessError error) {
+            qCWarning(lcSessionManager) << "Failed to quit niri:" << process->errorString();
+            if (error == QProcess::FailedToStart)
+                process->deleteLater();
+        });
+        connect(process, &QProcess::finished, this, [process](int code, QProcess::ExitStatus status) {
+            if (status != QProcess::NormalExit || code != 0)
+                qCWarning(lcSessionManager) << "niri quit failed:" << code << process->readAllStandardError();
+            process->deleteLater();
+        });
+        process->start(u"niri"_s, { u"msg"_s, u"action"_s, u"quit"_s, u"--skip-confirmation"_s });
+        return;
+    }
     callSession(u"Terminate"_s);
 }
 
