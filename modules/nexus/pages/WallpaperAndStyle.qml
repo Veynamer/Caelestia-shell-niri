@@ -147,6 +147,17 @@ PageBase {
             onToggled: GlobalConfig.border.enabled = checked
         }
 
+        NavRow {
+            objectName: "niriPreferencesNavigation"
+            visible: Compositor.usingNiri
+            first: true
+            last: true
+            icon: "tune"
+            text: Tr.tr("Niri preferences")
+            subtext: Tr.tr("Window borders, opacity, blur, animations and overview")
+            onClicked: root.nState.openSubPage(4)
+        }
+
         StepperRow {
             objectName: "interfaceScaleSelector"
             first: true

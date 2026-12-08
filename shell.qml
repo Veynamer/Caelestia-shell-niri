@@ -42,6 +42,7 @@ ShellRoot {
 
     // Modules
     Background {}
+    OverviewBackdrop {}
     Drawers {}
     AreaPicker {}
     Lock {
