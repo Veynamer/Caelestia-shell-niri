@@ -137,6 +137,19 @@ PageBase {
             onToggled: Colours.setMode(checked ? "dark" : "light")
         }
 
+        StepperRow {
+            objectName: "interfaceScaleSelector"
+            first: true
+            last: true
+            label: Tr.tr("Interface scale (%)")
+            subtext: Tr.tr("Panel sizes, text and spacing; 100% is the default")
+            from: 75
+            to: 150
+            stepSize: 5
+            value: Math.round(InterfaceScale.value * 100)
+            onMoved: v => InterfaceScale.setPercent(v)
+        }
+
         SelectRow {
             objectName: "shaderQualitySelector"
             menuOnTop: true
