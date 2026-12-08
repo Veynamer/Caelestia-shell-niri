@@ -49,7 +49,7 @@ package_caelestia-shell-niri() {
 }
 
 package_caelestia-configs-niri() {
-    pkgdesc='Caelestia niri session and application dotfiles'
+    pkgdesc='Caelestia dotfiles for the stock niri session and applications'
     arch=(any)
     depends=('niri>=26.04' systemd python matugen caelestia-cli fish jq inotify-tools)
     provides=(caelestia-configs 'caelestia-firefox-theme=1.0.0')
@@ -58,7 +58,7 @@ package_caelestia-configs-niri() {
     local dest="$pkgdir/usr/share/caelestia-niri/dots"
     install -d "$dest"
     local entry
-    for entry in niri uwsm fish foot fastfetch btop micro thunar starship.toml firefox \
+    for entry in niri xdg-desktop-portal uwsm fish foot fastfetch btop micro thunar starship.toml firefox \
                  spicetify vscode zed nvim zen manifest.toml; do
         cp -a "$dots/$entry" "$dest/"
     done
@@ -69,14 +69,10 @@ package_caelestia-configs-niri() {
     install -Dm644 "$dots/firefox/native_app/manifest.json" \
         "$pkgdir/usr/lib/mozilla/native-messaging-hosts/caelestiafox.json"
     install -Dm755 "$dots/firefox/native_app/app.fish" "$pkgdir/usr/lib/caelestia/caelestiafox"
-    install -Dm755 "$srcdir/caelestia-shell/packaging/arch/caelestia-niri-session" \
-        "$pkgdir/usr/bin/caelestia-niri-session"
     install -Dm755 "$srcdir/caelestia-shell/packaging/arch/caelestia-niri-apply" \
         "$pkgdir/usr/bin/caelestia-niri-apply"
     install -Dm755 "$srcdir/caelestia-shell/packaging/arch/caelestia-matugen" \
         "$pkgdir/usr/bin/caelestia-matugen"
-    install -Dm644 "$srcdir/caelestia-shell/packaging/arch/caelestia-niri.desktop" \
-        "$pkgdir/usr/share/wayland-sessions/caelestia-niri.desktop"
 }
 
 package_caelestia-niri() {

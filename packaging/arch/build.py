@@ -111,7 +111,9 @@ def main() -> None:
         if not cache.is_file() or f"CMAKE_HOME_DIRECTORY:INTERNAL={shell}" not in cache.read_text():
             parser.error("build-niri does not belong to this source checkout")
         env.update(CAELESTIA_REUSE_BUILD_DIR=str(build), CAELESTIA_REUSE_SOURCE_DIR=str(shell))
-    subprocess.run(["makepkg", "--config", str(config), "--force"], cwd=work, env=env, check=True)
+    # Extract each snapshot into a clean source tree so deleted files cannot
+    # survive from a previous package. --reuse-build keeps its external cache.
+    subprocess.run(["makepkg", "--config", str(config), "--force", "--cleanbuild"], cwd=work, env=env, check=True)
     latest = output / "latest"
     latest.mkdir(exist_ok=True)
     for name in ["caelestia-shell-niri", "caelestia-configs-niri", "caelestia-niri"]:

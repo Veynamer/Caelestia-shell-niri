@@ -3,7 +3,7 @@
 This builds three pacman packages from the current shell and dotfiles checkouts:
 
 - `caelestia-shell-niri`: the shell, assets, version helper and all native QML plugins.
-- `caelestia-configs-niri`: niri configuration, session entry, application templates,
+- `caelestia-configs-niri`: niri configuration for the stock session, application templates,
   portal configuration and the Firefox native messaging host.
 - `caelestia-niri`: a metapackage depending on both and the default applications
   listed in the dotfiles manifest.
@@ -26,6 +26,8 @@ rejected. The `--reuse-build` mode reconfigures and refreshes this checkout's
 existing build; omit it for a fresh build from the snapshot. Missing build
 dependencies are reported by makepkg, not installed automatically. AUR runtime
 dependencies must be available before pacman can install the packages.
+The extracted package sources are cleared on each build so deleted files cannot
+remain in new packages; the external `build-niri` cache is retained in reuse mode.
 
 Inspect the files, then install all three packages in one transaction:
 
@@ -38,13 +40,15 @@ configs package replaces the standalone Firefox theme host. Pacman owns all
 system files and can uninstall them normally. The metapackage never restarts
 a running shell or writes into a home directory from a pacman hook.
 
-As your desktop user, apply application templates:
+As your desktop user, apply dotfiles:
 
 ```sh
 caelestia-niri-apply --init-theme
 ```
 
-Existing files are kept by default. To apply the packaged versions over them:
+Existing files are kept by default. Missing niri defaults are copied into
+`$XDG_CONFIG_HOME/niri` for the stock session. To replace application templates
+and helper scripts (existing niri KDL is always kept):
 
 ```sh
 caelestia-niri-apply --overwrite --init-theme
@@ -55,29 +59,35 @@ Unrelated files are not removed. No old compositor configuration is installed.
 Firefox profiles must exist before their userChrome/user.js templates can be
 applied. The apply helper does not run application/package install hooks.
 
-Choose **Caelestia (niri)** in the display manager, or run
-`caelestia-niri-session` from a TTY. It validates and uses
-`$XDG_CONFIG_HOME/niri/config.kdl` (normally `~/.config/niri/config.kdl`) when
-present, including all personal keyboard, output and other settings. It neither
-rewrites that file nor substitutes another profile when validation fails.
-Only when no personal config exists does it generate a fallback in the user
-state directory from the packaged KDL and personal `caelestia/niri-user.kdl`.
+Choose the standard **Niri** entry in the display manager, or run `niri-session`
+from a TTY. The packages install no separate desktop session or compositor
+launcher. Stock niri reads `$XDG_CONFIG_HOME/niri/config.kdl` (normally
+`~/.config/niri/config.kdl`). There is no generated fallback profile under the
+state directory and no launcher setting `NIRI_CONFIG`.
 
-The launcher prepares theme hooks/environment and delegates session supervision
-to the stock `niri-session`. Caelestia itself starts from niri's config, after
-its display and socket exist. An existing personal config needs one autostart
-entry (do not duplicate an existing Caelestia startup):
+`caelestia-niri-apply` prepares theme hooks and validates the config at apply
+time. It preserves existing niri KDL, including personal keyboard/output settings,
+even with `--overwrite`. Missing files are added; updated helper scripts can be
+applied with `--overwrite`. Review/merge changes to existing KDL explicitly.
+It does not change, reload or restart the running session.
+
+Caelestia starts from niri's config after its display and socket exist. An
+existing personal config needs one autostart entry (do not duplicate it):
 
 ```kdl
-spawn-sh-at-startup "exec sh \"${CAELESTIA_NIRI_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/niri}/scripts/session.sh\""
+spawn-sh-at-startup "exec sh \"${XDG_CONFIG_HOME:-$HOME/.config}/niri/scripts/session.sh\""
 ```
 
-For the packaged session, `CAELESTIA_NIRI_DIR` points to the packaged scripts.
 Personal configs also need the desired Caelestia binds/theme includes; use
 `/usr/share/caelestia-niri/dots/niri/config.kdl` as a reference. Existing configs
 are never extended automatically. Shell preferences in `caelestia/shell.json`
 are retained. A user Quickshell `caelestia` override must be moved aside if it
 shadows `/etc/xdg/quickshell/caelestia`.
+
+Upgrading from the former packages removes the package-owned
+`caelestia-niri-session` command and **Caelestia (niri)** login entry. Select
+**Niri** on the next login. Existing personal config/startup entries keep working;
+an old generated state-directory profile is no longer used or deleted by setup.
 
 The built-in Logout command on niri requests `niri msg action quit
 --skip-confirmation`, letting `niri-session` clean up and return to the display
@@ -104,6 +114,6 @@ After updating packages, restart the shell manually to load the updated QML.
 75–150%; it does not change niri output scaling.
 
 Package updates replace packaged shell/KDL files, leaving the personal niri
-config and its includes intact. Fallback-profile overrides stay in
+config and its includes intact. Personal overrides stay in
 `$XDG_CONFIG_HOME/caelestia/niri-user.kdl`. Reapply application templates explicitly
 when wanted. Rebuild after relevant Qt/Quickshell ABI changes.

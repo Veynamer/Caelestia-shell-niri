@@ -27,7 +27,7 @@ https://github.com/user-attachments/assets/0840f496-575c-4ca6-83a8-87bb01a85c5f
 ### Local niri packages (Arch Linux)
 
 For this niri checkout, native pacman packages can include the shell, QML plugins,
-dotfiles and a separate **Caelestia (niri)** login session:
+dotfiles for the standard **Niri** login session:
 
 ```sh
 python3 packaging/arch/build.py --reuse-build
@@ -37,7 +37,8 @@ caelestia-niri-apply --overwrite --init-theme
 
 The build helper uses disk storage, one job and a memory-limited user scope.
 Application files replaced by `--overwrite` are backed up; personal shell settings
-and niri overrides are retained. Choose the new session at login. See
+and all existing niri KDL are retained. Choose the standard Niri session at login;
+Caelestia starts from its niri config. See
 [the native package instructions](packaging/arch/README.md) for dependencies,
 updates and the difference between package-owned configuration and user settings.
 The upstream AUR packages below do not contain this checkout's local changes.
