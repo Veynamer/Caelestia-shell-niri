@@ -24,6 +24,24 @@ https://github.com/user-attachments/assets/0840f496-575c-4ca6-83a8-87bb01a85c5f
 > This repo is for Caelestia's desktop shell only. If you want installation instructions
 > for the entire dotfiles (which include this shell), head to [the main repo][dots-repo] instead.
 
+### Local niri packages (Arch Linux)
+
+For this niri checkout, native pacman packages can include the shell, QML plugins,
+dotfiles and a separate **Caelestia (niri)** login session:
+
+```sh
+python3 packaging/arch/build.py --reuse-build
+sudo pacman -U build-niri/packages/latest/*.pkg.tar.zst
+caelestia-niri-apply --overwrite --init-theme
+```
+
+The build helper uses disk storage, one job and a memory-limited user scope.
+Application files replaced by `--overwrite` are backed up; personal shell settings
+and niri overrides are retained. Choose the new session at login. See
+[the native package instructions](packaging/arch/README.md) for dependencies,
+updates and the difference between package-owned configuration and user settings.
+The upstream AUR packages below do not contain this checkout's local changes.
+
 ### Arch Linux
 
 > [!WARNING]
@@ -667,6 +685,7 @@ For example, to automatically hide the bar on the monitor named `DP-1`:
         "excludedScreens": []
     },
     "border": {
+        "enabled": true,
         "thickness": 10,
         "rounding": 25,
         "smoothing": 20
@@ -1075,7 +1094,71 @@ workers and the image-cache worker request nice 10 and best-effort I/O priority 
 processing and Qt's global worker pool retain their existing priorities. Cache compression stays on its worker
 instead of distributing blocks across the global pool. I/O priority effectiveness depends on the storage scheduler.
 
+### Power, locking and Nexus system pages
+
+**Nexus → Power & locking** controls idle lock, display-off and sleep timeouts
+in minutes (`0` disables a timeout), locking before sleep, and audio/charging
+inhibitors. Existing sleep commands and custom timeout actions are retained;
+if no sleep action exists, the control creates a plain suspend action.
+Timeouts use the existing `general.idle` configuration in `shell.json`.
+The lock-screen switch is saved in `caelestia/power.json`; disabling it suppresses
+idle, sleep, login1 and shortcut/IPC lock requests, without unlocking an already
+locked session. These controls govern shell actions, not independent logind or
+external idle-daemon policies.
+
+**Wallpaper & style → Colours** offers named/dynamic colour schemes, light/dark
+mode and nine Material variants. Choosing a Material variant selects the dynamic
+wallpaper scheme. **Updates** provides two package buttons: **System packages —
+pacman** opens `sudo pacman -Syu` in the configured terminal; **Check AUR updates —
+paru** runs `paru -Qua --color never` and lists current/available AUR versions in
+Nexus without opening a terminal or installing packages. This is an AUR check,
+not a repository database refresh or an update of VCS source commits.
+
+The Flatpak section checks applications and runtimes from installed remotes
+(including Flathub), shows current/new versions and the installation scope, and
+updates one row or all listed rows directly from Nexus. Commit IDs identify new
+builds when version strings are missing or unchanged. Transactions retain their
+user/system/named installation and recheck results after completion; dependencies
+and related refs may also update as required by Flatpak. System operations may
+require polkit authorization. Missing tools, network and transaction failures
+appear on the page. `paru` and `flatpak` are optional dependencies. Checks run only
+on request, with no automatic installs. Local Caelestia packages still require
+rebuilding and `pacman -U`.
+**Plugins** lists the bundled native modules. A loader/store for third-party
+extensions is not implemented; bundled dependencies cannot be disabled here.
+
+### How do I change the interface scale?
+
+Open **Nexus → Wallpaper & style → Interface scale (%)**. The range is 75–150%,
+in 5% steps, with 100% as the default. Changes apply immediately to text,
+panel sizes, spacing and rounding. Display scaling in niri is separate.
+
+The control updates the existing global font/spacing scales in `shell.json`
+and dimensions in `shell-tokens.json`; `interface-scale.json` retains unrounded
+base dimensions between restarts. Existing per-monitor overrides take precedence.
+Animation durations, aspect ratios and wallpaper resolution are preserved.
+
 ### How do I make my colour scheme change to match my wallpaper?
+
+With the adapted niri dotfiles installed, selecting a wallpaper in the shell
+automatically generates its dynamic palette with **matugen**. Previews, light/dark
+mode and Material variants use the same provider. Caelestia keeps its extra
+semantic/terminal colours and applies the palette to enabled application themes
+and niri borders through the normal CLI theme hook.
+
+For a native package installation, use this from a terminal:
+
+```sh
+caelestia-matugen wallpaper -f <path_to_wallpaper>
+```
+
+The adapter uses its own `niri/scripts/matugen.toml`, so an existing user matugen
+configuration is retained. Generated palettes are cached under
+`$XDG_CACHE_HOME/caelestia/schemes/matugen` by image content, matugen version,
+variant, flavour and mode. Wallpaper image quality is unchanged. The adapter
+requires the installed `caelestia-cli` Python package.
+
+Without the niri adapter, the original CLI workflow remains available:
 
 Set a wallpaper via `>wallpaper` in the launcher or `caelestia wallpaper`, and set the scheme to the dynamic scheme via
 `>scheme` in the launcher or `caelestia scheme set`, e.g.:
@@ -1090,6 +1173,35 @@ caelestia scheme set -n dynamic
 The launcher pulls wallpapers from `~/Pictures/Wallpapers` by default. You can change this in the config. Additionally,
 the launcher only shows an odd number of wallpapers at one time. If you only have 2 wallpapers, consider getting more
 (or just putting one).
+
+### Niri preferences
+
+**Nexus → Wallpaper & style → Niri preferences** controls window borders/width,
+application opacity, window corner radius, native blur/passes/offset, niri animation
+speed, and a wallpaper backdrop for the workspace overview with optional blur.
+Native blur does not work with OpenGL below 3.0. The switch remains available;
+later personal or compatibility rules can override it.
+
+Only edited values become overrides when **Apply preferences** is pressed. The
+helper validates a disk-backed snapshot of the complete include tree with `niri
+validate` before writing, then reloads niri. Failed reloads restore the previous
+files. **Use personal config defaults** removes the Nexus overrides. Existing
+application-specific rules and animation curves/enabled state are retained;
+animation speed uses niri's `slowdown` multiplier (higher UI percentages = faster).
+
+Overrides live in `$XDG_CONFIG_HOME/caelestia/niri-preferences.kdl` and `.json`.
+New dotfiles include the KDL before `niri-user.kdl`, so personal settings take
+precedence. For existing installs, the helper can append one include to an
+already included `caelestia/niri-user.kdl`, retaining its text and a first-change
+`.before-nexus` backup. It never rewrites the main niri config, input, or binds.
+If neither include is available, the page shows the include to add manually.
+Set `NIRI_CONFIG` when launching the shell with a custom compositor config path.
+
+The overview uses a separate, input-transparent background surface matched by
+`place-within-backdrop`; normal desktop wallpaper quality and appearance stay
+unchanged. The surface is created only when enabled, follows the applied wallpaper,
+and stays static for video wallpapers. Overview blur is a shell effect independent
+of niri's native blur.
 
 ## Credits
 
@@ -1118,3 +1230,8 @@ Finally, another thank you to all the configs I took inspiration from (only one 
 
 [dots-repo]: https://github.com/caelestia-dots/caelestia
 [discord]: https://caelestiashell.com/discord
+
+**Nexus → Wallpaper & style → Desktop border** toggles the desktop frame.
+Disabling it removes the top/right/bottom frame and reserved space, retaining
+the bar's curved ends flush with the screen edges. `border.enabled` defaults to
+`true`; its thickness/rounding settings are kept when toggled off.
